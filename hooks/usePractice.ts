@@ -24,25 +24,6 @@ export function usePractice(
     autoRef.current = null;
   }, []);
 
-  const start = useCallback(() => {
-    clearTimers();
-    const p: PracticeState = {
-      correct: 0,
-      wrong: 0,
-      total: 0,
-      streak: 0,
-      bestStreak: 0,
-      currentQuestion: null,
-      answered: false,
-      currentOptions: [],
-      correctIndex: -1,
-    };
-    setPractice(p);
-    setFeedback({ text: '', type: '' });
-    setTimerPct(100);
-    loadNextQuestion(p);
-  }, [subjectId, itemKeys, clearTimers]);
-
   const loadNextQuestion = useCallback((p?: PracticeState) => {
     const current = p || practice;
     if (!current) return;
@@ -78,6 +59,25 @@ export function usePractice(
       }, 1000);
     }
   }, [subjectId, itemKeys, practice, settings, clearTimers]);
+
+  const start = useCallback(() => {
+    clearTimers();
+    const p: PracticeState = {
+      correct: 0,
+      wrong: 0,
+      total: 0,
+      streak: 0,
+      bestStreak: 0,
+      currentQuestion: null,
+      answered: false,
+      currentOptions: [],
+      correctIndex: -1,
+    };
+    setPractice(p);
+    setFeedback({ text: '', type: '' });
+    setTimerPct(100);
+    loadNextQuestion(p);
+  }, [clearTimers, loadNextQuestion]);
 
   const handleTimeout = useCallback((p: PracticeState) => {
     if (p.answered) return;

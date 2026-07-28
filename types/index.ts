@@ -42,6 +42,21 @@ export interface FlashcardState {
   bestStreak: number;
 }
 
+export interface AddersQuestionState {
+  prompt: string;
+  answer: number;
+}
+
+export interface AddersState {
+  correct: number;
+  wrong: number;
+  total: number;
+  streak: number;
+  bestStreak: number;
+  currentQuestion: AddersQuestionState | null;
+  answered: boolean;
+}
+
 export interface AppSettings {
   mode: 'multiple' | 'input';
   timer: boolean;
@@ -54,6 +69,16 @@ export interface AppSettings {
   darkMode: boolean;
   tableRangeMax: number;
   excludedMultipliers: number[];
+  addersOperations: ('add' | 'sub' | 'mul' | 'div')[];
+  addersOperandCount: number;
+  addersDigits: number[];
+  addersInterval: number;
+  dailyReminderEnabled: boolean;
+  dailyReminderTime: string;
+  lastDailyReminderDate: string | null;
+  recallDigestEnabled: boolean;
+  recallDigestTime: string;
+  lastRecallDigestDate: string | null;
 }
 
 export interface AppState {

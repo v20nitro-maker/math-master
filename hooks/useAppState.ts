@@ -2,23 +2,11 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { AppState, AppSettings, ItemData } from '@/types';
-import { loadState, saveState, getItem, initializeItem } from '@/lib/storage';
+import { loadState, saveState, getItem, initializeItem, defaultSettings } from '@/lib/storage';
 import { REVIEW_SCHEDULE } from '@/lib/constants';
 
 export function useAppState() {
-  const [state, setState] = useState<AppState>({ progress: {}, settings: {
-    mode: 'multiple',
-    timer: false,
-    timerDuration: 30,
-    autoDelay: 1.5,
-    sound: false,
-    vibrate: false,
-    showCorrect: true,
-    shuffle: false,
-    darkMode: false,
-    tableRangeMax: 20,
-    excludedMultipliers: [],
-  }});
+  const [state, setState] = useState<AppState>({ progress: {}, settings: { ...defaultSettings } });
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {

@@ -299,14 +299,34 @@ const geometrySubject: SubjectDef = {
 const LOG_CARDS: FlashcardContent[] = [
   { itemKey: 'log10_10', prompt: 'log₁₀ 10', answer: '1' },
   { itemKey: 'log_1', prompt: 'logₐ 1 (any base)', answer: '0' },
+  { itemKey: 'log10_100', prompt: 'log₁₀ 100', answer: '2' },
+  { itemKey: 'log10_1000', prompt: 'log₁₀ 1000', answer: '3' },
   { itemKey: 'log10_2', prompt: 'log₁₀ 2', answer: '≈ 0.301' },
   { itemKey: 'log10_3', prompt: 'log₁₀ 3', answer: '≈ 0.477' },
+  { itemKey: 'log10_5', prompt: 'log₁₀ 5', answer: '≈ 0.699' },
+  { itemKey: 'log10_7', prompt: 'log₁₀ 7', answer: '≈ 0.845' },
+  { itemKey: 'log10_e', prompt: 'log₁₀ e', answer: '≈ 0.434' },
+  { itemKey: 'ln_1', prompt: 'ln 1', answer: '0' },
+  { itemKey: 'ln_e', prompt: 'ln e', answer: '1' },
+  { itemKey: 'ln_10', prompt: 'ln 10', answer: '≈ 2.303' },
   { itemKey: 'log_prod', prompt: 'log(ab)', answer: 'log a + log b' },
   { itemKey: 'log_quot', prompt: 'log(a/b)', answer: 'log a − log b' },
   { itemKey: 'log_pow', prompt: 'log(aⁿ)', answer: 'n · log a' },
   { itemKey: 'log_self', prompt: 'logₐ a', answer: '1' },
-  { itemKey: 'ln_e', prompt: 'ln e', answer: '1' },
+  { itemKey: 'log_inv_self', prompt: 'logₐ (1/a)', answer: '−1' },
   { itemKey: 'log_base_change', prompt: 'Change of Base: logₐ b', answer: 'log b / log a' },
+  { itemKey: 'log_reciprocal_base', prompt: 'logₐ b', answer: '1 / logᵦ a' },
+  { itemKey: 'log_pow_self', prompt: 'a^(logₐ x)', answer: 'x' },
+  { itemKey: 'log_root', prompt: 'log √a', answer: '½ log a' },
+  { itemKey: 'log_self_pow', prompt: 'logₐ (aⁿ)', answer: 'n' },
+  { itemKey: 'ln_from_log10', prompt: 'ln x (in terms of log₁₀ x)', answer: '2.303 × log₁₀ x' },
+  { itemKey: 'e_value', prompt: 'Value of e', answer: '≈ 2.71828' },
+  { itemKey: 'log2_2', prompt: 'log₂ 2', answer: '1' },
+  { itemKey: 'log2_8', prompt: 'log₂ 8', answer: '3' },
+  { itemKey: 'log2_16', prompt: 'log₂ 16', answer: '4' },
+  { itemKey: 'log_one_one', prompt: 'If logₐ x = logₐ y', answer: 'then x = y' },
+  { itemKey: 'log_product_power', prompt: 'logₐ (xy)ⁿ', answer: 'n(logₐ x + logₐ y)' },
+  { itemKey: 'log_undefined', prompt: 'log of 0 or a negative number', answer: 'Undefined' },
 ];
 
 const logsSubject: SubjectDef = {
@@ -320,16 +340,36 @@ const logsSubject: SubjectDef = {
 };
 
 const DERIVATIVE_CARDS: FlashcardContent[] = [
+  { itemKey: 'const', prompt: 'd/dx (constant)', answer: '0' },
+  { itemKey: 'identity', prompt: 'd/dx (x)', answer: '1' },
   { itemKey: 'power_rule', prompt: 'd/dx (xⁿ)', answer: 'n · xⁿ⁻¹' },
+  { itemKey: 'const_multiple', prompt: 'd/dx (c · f(x))', answer: 'c · f\'(x)' },
+  { itemKey: 'sum_rule', prompt: 'd/dx (f ± g)', answer: "f' ± g'" },
+  { itemKey: 'product_rule', prompt: "Product Rule: d/dx (uv)", answer: "u'v + uv'" },
+  { itemKey: 'quotient_rule', prompt: 'Quotient Rule: d/dx (u/v)', answer: "(u'v − uv') / v²" },
+  { itemKey: 'chain_rule', prompt: 'Chain Rule: d/dx f(g(x))', answer: "f'(g(x)) · g'(x)" },
   { itemKey: 'sin', prompt: 'd/dx (sin x)', answer: 'cos x' },
   { itemKey: 'cos', prompt: 'd/dx (cos x)', answer: '−sin x' },
   { itemKey: 'tan', prompt: 'd/dx (tan x)', answer: 'sec² x' },
+  { itemKey: 'cot', prompt: 'd/dx (cot x)', answer: '−csc² x' },
+  { itemKey: 'sec', prompt: 'd/dx (sec x)', answer: 'sec x · tan x' },
+  { itemKey: 'csc', prompt: 'd/dx (csc x)', answer: '−csc x · cot x' },
   { itemKey: 'exp', prompt: 'd/dx (eˣ)', answer: 'eˣ' },
-  { itemKey: 'ln', prompt: 'd/dx (ln x)', answer: '1/x' },
-  { itemKey: 'const', prompt: 'd/dx (constant)', answer: '0' },
   { itemKey: 'a_pow_x', prompt: 'd/dx (aˣ)', answer: 'aˣ · ln a' },
-  { itemKey: 'product_rule', prompt: "Product Rule: d/dx (uv)", answer: "u'v + uv'" },
-  { itemKey: 'chain_rule', prompt: 'Chain Rule: d/dx f(g(x))', answer: "f'(g(x)) · g'(x)" },
+  { itemKey: 'ln', prompt: 'd/dx (ln x)', answer: '1/x' },
+  { itemKey: 'log_a', prompt: 'd/dx (logₐ x)', answer: '1 / (x ln a)' },
+  { itemKey: 'sqrt', prompt: 'd/dx (√x)', answer: '1 / (2√x)' },
+  { itemKey: 'reciprocal', prompt: 'd/dx (1/x)', answer: '−1/x²' },
+  { itemKey: 'arcsin', prompt: 'd/dx (sin⁻¹x)', answer: '1 / √(1−x²)' },
+  { itemKey: 'arccos', prompt: 'd/dx (cos⁻¹x)', answer: '−1 / √(1−x²)' },
+  { itemKey: 'arctan', prompt: 'd/dx (tan⁻¹x)', answer: '1 / (1+x²)' },
+  { itemKey: 'sinh', prompt: 'd/dx (sinh x)', answer: 'cosh x' },
+  { itemKey: 'cosh', prompt: 'd/dx (cosh x)', answer: 'sinh x' },
+  { itemKey: 'abs', prompt: 'd/dx (|x|), x ≠ 0', answer: 'x / |x|' },
+  { itemKey: 'second_deriv', prompt: 'Second Derivative', answer: 'd²y/dx² — derivative of the derivative' },
+  { itemKey: 'tangent_slope', prompt: 'Meaning of f\'(a)', answer: 'Slope of the tangent line at x = a' },
+  { itemKey: 'critical_point', prompt: 'Critical Point', answer: 'Where f\'(x) = 0 or is undefined' },
+  { itemKey: 'triple_product', prompt: 'd/dx (uvw)', answer: "u'vw + uv'w + uvw'" },
 ];
 
 const derivativesSubject: SubjectDef = {
@@ -340,6 +380,62 @@ const derivativesSubject: SubjectDef = {
   getItems: () => DERIVATIVE_CARDS.map(c => c.itemKey),
   itemLabel: key => DERIVATIVE_CARDS.find(c => c.itemKey === key)?.prompt || key,
   getFlashcard: key => DERIVATIVE_CARDS.find(c => c.itemKey === key)!,
+};
+
+const PROBABILITY_CARDS: FlashcardContent[] = [
+  { itemKey: 'basic_prob', prompt: 'P(A)', answer: 'Favorable outcomes / Total outcomes' },
+  { itemKey: 'complement', prompt: 'P(A) + P(not A)', answer: '1' },
+  { itemKey: 'prob_range', prompt: 'Range of P(A)', answer: '0 ≤ P(A) ≤ 1' },
+  { itemKey: 'addition_rule', prompt: 'P(A or B)', answer: 'P(A) + P(B) − P(A and B)' },
+  { itemKey: 'mutually_exclusive', prompt: 'Mutually Exclusive Events: P(A and B)', answer: '0' },
+  { itemKey: 'independent_events', prompt: 'P(A and B), independent events', answer: 'P(A) × P(B)' },
+  { itemKey: 'conditional_prob', prompt: 'Conditional Probability: P(A|B)', answer: 'P(A ∩ B) / P(B)' },
+  { itemKey: 'permutations', prompt: 'Permutations: nPr', answer: 'n! / (n − r)!' },
+  { itemKey: 'combinations', prompt: 'Combinations: nCr', answer: 'n! / (r! (n − r)!)' },
+  { itemKey: 'mean', prompt: 'Mean (Average)', answer: 'Σx / n' },
+  { itemKey: 'median', prompt: 'Median', answer: 'Middle value of ordered data' },
+  { itemKey: 'mode', prompt: 'Mode', answer: 'Most frequently occurring value' },
+  { itemKey: 'range_stat', prompt: 'Range', answer: 'Maximum − Minimum' },
+  { itemKey: 'variance', prompt: 'Variance (σ²)', answer: 'Σ(x − mean)² / n' },
+  { itemKey: 'std_dev', prompt: 'Standard Deviation (σ)', answer: '√Variance' },
+  { itemKey: 'expected_value', prompt: 'Expected Value E(X)', answer: 'Σ [x · P(x)]' },
+];
+
+const probabilitySubject: SubjectDef = {
+  id: 'probability',
+  label: 'Probability & Statistics',
+  description: 'Core probability rules and statistics formulas',
+  kind: 'flashcard',
+  getItems: () => PROBABILITY_CARDS.map(c => c.itemKey),
+  itemLabel: key => PROBABILITY_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  getFlashcard: key => PROBABILITY_CARDS.find(c => c.itemKey === key)!,
+};
+
+const MATRICES_CARDS: FlashcardContent[] = [
+  { itemKey: 'order', prompt: 'Matrix Order', answer: 'Rows × Columns' },
+  { itemKey: 'addition', prompt: 'Matrix Addition', answer: 'Add corresponding elements (same order only)' },
+  { itemKey: 'scalar_mult', prompt: 'Scalar Multiplication (kA)', answer: 'Multiply every element by k' },
+  { itemKey: 'multiplication', prompt: 'Matrix Multiplication (AB)ᵢⱼ', answer: 'Σₖ Aᵢₖ · Bₖⱼ' },
+  { itemKey: 'identity_matrix', prompt: 'Identity Matrix (I)', answer: '1s on the diagonal, 0s elsewhere' },
+  { itemKey: 'a_times_i', prompt: 'A × I', answer: 'A' },
+  { itemKey: 'transpose', prompt: 'Transpose (Aᵀ)', answer: 'Rows become columns' },
+  { itemKey: 'det_2x2', prompt: 'Determinant of 2×2 [[a,b],[c,d]]', answer: 'ad − bc' },
+  { itemKey: 'det_3x3', prompt: 'Determinant of 3×3', answer: 'Expand along a row or column' },
+  { itemKey: 'inverse_2x2', prompt: 'Inverse of a 2×2 Matrix', answer: '(1/|A|) × adj(A)' },
+  { itemKey: 'a_times_inverse', prompt: 'A × A⁻¹', answer: 'I' },
+  { itemKey: 'singular_matrix', prompt: 'Singular Matrix', answer: '|A| = 0 (no inverse exists)' },
+  { itemKey: 'symmetric_matrix', prompt: 'Symmetric Matrix', answer: 'A = Aᵀ' },
+  { itemKey: 'zero_matrix', prompt: 'Zero Matrix', answer: 'Every element is 0' },
+];
+
+const matricesSubject: SubjectDef = {
+  id: 'matrices',
+  label: 'Matrices',
+  description: 'Matrix operations, determinants, and properties',
+  kind: 'flashcard',
+  getItems: () => MATRICES_CARDS.map(c => c.itemKey),
+  itemLabel: key => MATRICES_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  getFlashcard: key => MATRICES_CARDS.find(c => c.itemKey === key)!,
 };
 
 export const SUBJECTS: SubjectDef[] = [
@@ -354,6 +450,8 @@ export const SUBJECTS: SubjectDef[] = [
   geometrySubject,
   logsSubject,
   derivativesSubject,
+  probabilitySubject,
+  matricesSubject,
 ];
 
 export function getSubject(id: string): SubjectDef {

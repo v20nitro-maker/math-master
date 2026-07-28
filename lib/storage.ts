@@ -1,7 +1,7 @@
 import { AppState, ItemData, AppSettings } from '@/types';
 import { STORAGE_KEY, REVIEW_SCHEDULE } from './constants';
 
-const defaultSettings: AppSettings = {
+export const defaultSettings: AppSettings = {
   mode: 'multiple',
   timer: false,
   timerDuration: 30,
@@ -13,6 +13,16 @@ const defaultSettings: AppSettings = {
   darkMode: false,
   tableRangeMax: 20,
   excludedMultipliers: [],
+  addersOperations: ['add', 'sub'],
+  addersOperandCount: 2,
+  addersDigits: [1, 1],
+  addersInterval: 8,
+  dailyReminderEnabled: false,
+  dailyReminderTime: '18:00',
+  lastDailyReminderDate: null,
+  recallDigestEnabled: false,
+  recallDigestTime: '19:00',
+  lastRecallDigestDate: null,
 };
 
 export function loadState(): AppState {

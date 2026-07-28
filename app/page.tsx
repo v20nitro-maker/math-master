@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { useAppState } from '@/hooks/useAppState';
 import { usePractice } from '@/hooks/usePractice';
 import { useFlashcards } from '@/hooks/useFlashcards';
+import { useAdders } from '@/hooks/useAdders';
 import ItemGrid from '@/components/ItemGrid';
 import FlashcardPicker from '@/components/FlashcardPicker';
 import FlashcardView from '@/components/FlashcardView';
@@ -13,25 +14,34 @@ import Toast from '@/components/Toast';
 import Badge from '@/components/Badge';
 import StageIndicator from '@/components/StageIndicator';
 import ForgettingCurveChart from '@/components/ForgettingCurveChart';
+import TopBar from '@/components/TopBar';
+import SettingsDrawer from '@/components/SettingsDrawer';
 import { REVIEW_SCHEDULE, TABLE_RANGE_OPTIONS } from '@/lib/constants';
 import { getItemStatus, calculateStreak, formatDate, daysSince } from '@/lib/utils';
 import { SUBJECTS, getSubject } from '@/lib/subjects';
-import {
-  Home, Play, FileText, TrendingUp, Settings,
-  ChevronRight, Volume2,
-  VolumeX, Moon, Sun, Trash2, Clock,
-  Zap, Shuffle, Eye, Type, MousePointer
-} from 'lucide-react';
+import { AddersOp, ADDERS_OP_LABELS, ADDERS_OP_SYMBOLS } from '@/lib/adders';
+import { todayStr, isPastScheduledTime, showNotification } from '@/lib/notifications';
+import { Home, Play, FileText, TrendingUp, ChevronRight, Zap, Flame } from 'lucide-react';
 
-type Page = 'dashboard' | 'browse' | 'subject' | 'active' | 'results' | 'log' | 'curve' | 'settings';
-type ActiveKind = 'quiz' | 'flashcard';
+type Page =
+  | 'dashboard' | 'browse' | 'subject' | 'adders-config' | 'active' | 'results'
+  | 'log' | 'curve' | 'items-folder' | 'item-detail';
+type ActiveKind = 'quiz' | 'flashcard' | 'adders';
 
 export default function MathMaster() {
   const { settings, progress, mounted, updateSettings, getItemData, initItem, markReviewed, recordAnswer, resetAll } = useAppState();
-  const [page, setPage] = useState<Page>('dashboard');
+
+  const [pageStack, setPageStack] = useState<Page[]>(['dashboard']);
+  const page = pageStack[pageStack.length - 1];
+  const rootPage = pageStack[0];
+
   const [subjectId, setSubjectId] = useState<string>('tables');
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
+  const [customSelect, setCustomSelect] = useState(false);
   const [activeKind, setActiveKind] = useState<ActiveKind>('quiz');
+  const [detailKey, setDetailKey] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
   const [toast, setToast] = useState<{ title: string; message: string; show: boolean }>({ title: '', message: '', show: false });
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [showInstall, setShowInstall] = useState(false);
@@ -43,9 +53,25 @@ export default function MathMaster() {
   const showToast = useCallback((title: string, message: string) => {
     setToast({ title, message, show: true });
   }, []);
+  const closeToast = useCallback(() => setToast(prev => ({ ...prev, show: false })), []);
 
-  const closeToast = useCallback(() => {
-    setToast(prev => ({ ...prev, show: false }));
+  // Navigation stack: push drills in, replace swaps the top page, pop goes back,
+  // and jumping to a bottom-nav tab resets the whole stack.
+  const navigate = useCallback((p: Page) => {
+    setPageStack(prev => [...prev, p]);
+    window.scrollTo(0, 0);
+  }, []);
+  const replacePage = useCallback((p: Page) => {
+    setPageStack(prev => [...prev.slice(0, -1), p]);
+    window.scrollTo(0, 0);
+  }, []);
+  const goBack = useCallback(() => {
+    setPageStack(prev => (prev.length > 1 ? prev.slice(0, -1) : prev));
+    window.scrollTo(0, 0);
+  }, []);
+  const navigateRoot = useCallback((p: Page) => {
+    setPageStack([p]);
+    window.scrollTo(0, 0);
   }, []);
 
   useEffect(() => {
@@ -64,119 +90,123 @@ export default function MathMaster() {
     }
   }, []);
 
-  // Check due reviews periodically, across all subjects
   useEffect(() => {
-    const check = () => {
-      const now = new Date();
-      SUBJECTS.forEach(subj => {
-        const items = subj.getItems(settings);
-        items.forEach(key => {
-          const t = getItemData(subj.id, key);
-          if (t.learnedDate && t.nextReview && new Date(t.nextReview) <= now && t.currentStage < REVIEW_SCHEDULE.length - 1) {
-            if ('Notification' in window && Notification.permission === 'granted') {
-              new Notification(`Review ${subj.label}: ${subj.itemLabel(key)}`, {
-                body: `You're entering Day ${REVIEW_SCHEDULE[t.currentStage + 1]} of the forgetting curve.`,
-                icon: '/icon-192.png'
-              });
-            }
-          }
-        });
-      });
-    };
-    check();
-    const interval = setInterval(check, 60000);
-    return () => clearInterval(interval);
-  }, [getItemData, settings]);
-
-  useEffect(() => {
-    if (settings.darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
+    if (settings.darkMode) document.documentElement.classList.add('dark');
+    else document.documentElement.classList.remove('dark');
   }, [settings.darkMode]);
 
   const handleRecord = useCallback((itemKey: string, isCorrect: boolean, streak: number, bestStreak: number) => {
     recordAnswer(subjectId, itemKey, isCorrect, streak, bestStreak);
   }, [subjectId, recordAnswer]);
 
+  const quizItemKeys = customSelect ? selectedItems : subjectItems;
   const { practice, feedback, timerPct, start: quizStart, submitAnswer, stop: quizStop } = usePractice(
     subjectId,
-    selectedItems.length > 0 ? selectedItems : ['_none'],
+    quizItemKeys.length > 0 ? quizItemKeys : ['_none'],
     settings,
     handleRecord
   );
 
   const { flashcards, start: flashStart, reveal, rate, stop: flashStop } = useFlashcards(handleRecord);
 
-  const navigate = useCallback((p: Page) => {
-    setPage(p);
-    window.scrollTo(0, 0);
-  }, []);
+  const { adders, feedback: addersFeedback, timerPct: addersTimerPct, start: addersStart, submitAnswer: addersSubmit, stop: addersStop } = useAdders(
+    settings.addersOperations,
+    settings.addersDigits,
+    settings
+  );
 
   const openSubject = useCallback((id: string) => {
     setSubjectId(id);
     setSelectedItems([]);
+    setCustomSelect(false);
     navigate('subject');
+  }, [navigate]);
+
+  const openItemsFolder = useCallback((id: string, from: 'log' | 'curve') => {
+    setSubjectId(id);
+    navigate('items-folder');
+  }, [navigate]);
+
+  const openItemDetail = useCallback((id: string, key: string) => {
+    setSubjectId(id);
+    setDetailKey(key);
+    navigate('item-detail');
   }, [navigate]);
 
   const toggleItem = useCallback((key: string) => {
     setSelectedItems(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
   }, []);
 
+  const enterCustomSelect = useCallback(() => {
+    setCustomSelect(true);
+    setSelectedItems([]);
+  }, []);
+  const exitCustomSelect = useCallback(() => {
+    setCustomSelect(false);
+    setSelectedItems([]);
+  }, []);
+  const allSelected = selectedItems.length === subjectItems.length && subjectItems.length > 0;
+  const toggleSelectAll = useCallback(() => {
+    setSelectedItems(allSelected ? [] : [...subjectItems]);
+  }, [allSelected, subjectItems]);
+
   const startQuizSession = useCallback(() => {
-    if (selectedItems.length === 0) return;
+    const items = customSelect ? selectedItems : subjectItems;
+    if (items.length === 0) return;
     const newlyLearned: string[] = [];
-    selectedItems.forEach(key => {
+    items.forEach(key => {
       const t = getItemData(subjectId, key);
       if (!t.learnedDate) {
         initItem(subjectId, key);
         newlyLearned.push(subject.itemLabel(key));
       }
     });
-    if (newlyLearned.length > 0) {
-      showToast('New Items Learned!', `${newlyLearned.join(', ')} added to your learning log.`);
-    }
+    if (newlyLearned.length > 0) showToast('New Items Learned!', `${newlyLearned.join(', ')} added to your learning log.`);
     setActiveKind('quiz');
     quizStart();
-    navigate('active');
-  }, [selectedItems, subjectId, subject, getItemData, initItem, quizStart, navigate, showToast]);
+  }, [customSelect, selectedItems, subjectItems, subjectId, subject, getItemData, initItem, quizStart, showToast]);
 
   const startFlashcardSession = useCallback(() => {
-    if (selectedItems.length === 0) return;
+    const items = customSelect ? selectedItems : subjectItems;
+    if (items.length === 0) return;
     const newlyLearned: string[] = [];
-    selectedItems.forEach(key => {
+    items.forEach(key => {
       const t = getItemData(subjectId, key);
       if (!t.learnedDate) {
         initItem(subjectId, key);
         newlyLearned.push(subject.itemLabel(key));
       }
     });
-    if (newlyLearned.length > 0) {
-      showToast('New Cards Learned!', `${newlyLearned.join(', ')} added to your learning log.`);
-    }
+    if (newlyLearned.length > 0) showToast('New Cards Learned!', `${newlyLearned.join(', ')} added to your learning log.`);
     setActiveKind('flashcard');
-    flashStart(selectedItems, settings.shuffle);
-    navigate('active');
-  }, [selectedItems, subjectId, subject, getItemData, initItem, flashStart, settings.shuffle, navigate, showToast]);
+    flashStart(items, settings.shuffle);
+  }, [customSelect, selectedItems, subjectItems, subjectId, subject, getItemData, initItem, flashStart, settings.shuffle, showToast]);
+
+  const startAddersSession = useCallback(() => {
+    setActiveKind('adders');
+    addersStart();
+  }, [addersStart]);
 
   const stopActiveSession = useCallback(() => {
     if (activeKind === 'quiz') {
       quizStop();
-      if (practice && practice.total > 0) navigate('results');
-      else navigate('subject');
+      if (practice && practice.total > 0) replacePage('results');
+      else goBack();
+    } else if (activeKind === 'flashcard') {
+      if (flashcards && flashcards.total > 0) replacePage('results');
+      else goBack();
     } else {
-      if (flashcards && flashcards.total > 0) navigate('results');
-      else navigate('subject');
+      addersStop();
+      if (adders && adders.total > 0) replacePage('results');
+      else goBack();
     }
-  }, [activeKind, quizStop, practice, flashcards, navigate]);
+  }, [activeKind, quizStop, practice, flashcards, adders, addersStop, replacePage, goBack]);
 
-  // Auto-advance to results once a flashcard session finishes
   useEffect(() => {
     if (page === 'active' && activeKind === 'flashcard' && flashcards && flashcards.order.length > 0 && flashcards.index >= flashcards.order.length) {
-      navigate('results');
+      replacePage('results');
     }
-  }, [page, activeKind, flashcards, navigate]);
+  }, [page, activeKind, flashcards, replacePage]);
 
   const handleOptionClick = useCallback((idx: number) => {
     if (!practice) return;
@@ -185,25 +215,105 @@ export default function MathMaster() {
 
   const handleTypedSubmit = useCallback(() => {
     const input = document.getElementById('answerInput') as HTMLInputElement;
-    if (input && input.value.trim() !== '') {
-      submitAnswer(input.value.trim());
-    }
+    if (input && input.value.trim() !== '') submitAnswer(input.value.trim());
   }, [submitAnswer]);
+
+  const handleAddersSubmit = useCallback(() => {
+    const input = document.getElementById('addersInput') as HTMLInputElement;
+    if (input && input.value.trim() !== '') {
+      const val = parseInt(input.value.trim());
+      if (!isNaN(val)) addersSubmit(val);
+    }
+  }, [addersSubmit]);
 
   const handleMarkReviewed = useCallback((subjId: string, key: string, label: string) => {
     markReviewed(subjId, key);
     showToast('Review Complete!', `${label} advanced to the next stage.`);
   }, [markReviewed, showToast]);
 
+  const setAddersOperandCount = useCallback((count: number) => {
+    const digits = Array.from({ length: count }, (_, i) => settings.addersDigits[i] || 1);
+    const operations = count > 2 ? settings.addersOperations.filter(o => o !== 'div') : settings.addersOperations;
+    updateSettings({ addersOperandCount: count, addersDigits: digits, addersOperations: operations });
+  }, [settings.addersDigits, settings.addersOperations, updateSettings]);
+
+  const setAddersDigit = useCallback((i: number, delta: number) => {
+    const next = [...settings.addersDigits];
+    next[i] = Math.max(1, Math.min(4, (next[i] || 1) + delta));
+    updateSettings({ addersDigits: next });
+  }, [settings.addersDigits, updateSettings]);
+
+  const toggleAddersOperation = useCallback((op: AddersOp) => {
+    const has = settings.addersOperations.includes(op);
+    if (has && settings.addersOperations.length === 1) return;
+    const next = has ? settings.addersOperations.filter(o => o !== op) : [...settings.addersOperations, op];
+    updateSettings({ addersOperations: next });
+  }, [settings.addersOperations, updateSettings]);
+
   const handleInstall = useCallback(async () => {
     if (installPrompt) {
       (installPrompt as any).prompt();
       const result = await (installPrompt as any).userChoice;
-      if (result.outcome === 'accepted') {
-        setShowInstall(false);
-      }
+      if (result.outcome === 'accepted') setShowInstall(false);
     }
   }, [installPrompt]);
+
+  // Cross-subject summaries, used by Dashboard, Browse, Log, and Curve.
+  const subjectSummaries = SUBJECTS.map(s => {
+    const items = s.getItems(settings);
+    const prog = progress[s.id] || {};
+    const learnedKeys = items.filter(k => prog[k]?.learnedDate);
+    const learned = learnedKeys.length;
+    const dueCount = learnedKeys.filter(k => {
+      const st = getItemStatus(prog[k]);
+      return st.status === 'due' || st.status === 'overdue';
+    }).length;
+    const avgAccuracy = learned > 0 ? Math.round(learnedKeys.reduce((sum, k) => sum + prog[k].accuracy, 0) / learned) : 0;
+    return { subject: s, items, prog, learnedKeys, learned, dueCount, avgAccuracy };
+  });
+
+  const learnedCount = subjectSummaries.reduce((sum, s) => sum + s.learned, 0);
+  const totalItemsCount = subjectSummaries.reduce((sum, s) => sum + s.items.length, 0);
+  let totalCorrect = 0, totalWrong = 0;
+  const dueList: { subjectId: string; subjectLabel: string; key: string; label: string; status: ReturnType<typeof getItemStatus> }[] = [];
+  subjectSummaries.forEach(({ subject: s, prog, learnedKeys }) => {
+    learnedKeys.forEach(key => {
+      const t = prog[key];
+      totalCorrect += t.correctAnswers;
+      totalWrong += t.wrongAnswers;
+      const st = getItemStatus(t);
+      if (st.status === 'overdue' || st.status === 'due') {
+        dueList.push({ subjectId: s.id, subjectLabel: s.label, key, label: s.itemLabel(key), status: st });
+      }
+    });
+  });
+  const totalAccuracy = totalCorrect + totalWrong > 0 ? Math.round(totalCorrect / (totalCorrect + totalWrong) * 100) : 0;
+  const streak = calculateStreak(progress);
+  const continueLearning = subjectSummaries.filter(s => s.learned > 0 && s.learned < s.items.length);
+  const notStarted = subjectSummaries.filter(s => s.learned === 0);
+
+  // Best-effort local notifications: only fire while the app is open/running.
+  useEffect(() => {
+    const check = () => {
+      const today = todayStr();
+      if (settings.dailyReminderEnabled && settings.lastDailyReminderDate !== today && isPastScheduledTime(settings.dailyReminderTime)) {
+        showNotification('Time to practice!', 'Keep your streak going with a few minutes of MathMaster.');
+        updateSettings({ lastDailyReminderDate: today });
+      }
+      if (settings.recallDigestEnabled && settings.lastRecallDigestDate !== today && isPastScheduledTime(settings.recallDigestTime)) {
+        if (dueList.length > 0) {
+          const bySubject = new Map<string, number>();
+          dueList.forEach(d => bySubject.set(d.subjectLabel, (bySubject.get(d.subjectLabel) || 0) + 1));
+          const summary = Array.from(bySubject.entries()).map(([label, count]) => `${label} (${count})`).join(', ');
+          showNotification(`${dueList.length} review${dueList.length > 1 ? 's' : ''} due today`, summary);
+        }
+        updateSettings({ lastRecallDigestDate: today });
+      }
+    };
+    check();
+    const interval = setInterval(check, 60000);
+    return () => clearInterval(interval);
+  }, [settings.dailyReminderEnabled, settings.dailyReminderTime, settings.lastDailyReminderDate, settings.recallDigestEnabled, settings.recallDigestTime, settings.lastRecallDigestDate, dueList, updateSettings]);
 
   if (!mounted) {
     return (
@@ -216,36 +326,13 @@ export default function MathMaster() {
     );
   }
 
-  // Cross-subject dashboard stats
-  const subjectSummaries = SUBJECTS.map(s => {
-    const items = s.getItems(settings);
-    const prog = progress[s.id] || {};
-    const learned = items.filter(k => prog[k]?.learnedDate).length;
-    return { subject: s, items, prog, learned };
-  });
-
-  const learnedCount = subjectSummaries.reduce((sum, s) => sum + s.learned, 0);
-  let totalCorrect = 0, totalWrong = 0;
-  const dueList: { subjectId: string; subjectLabel: string; key: string; label: string; status: ReturnType<typeof getItemStatus> }[] = [];
-  subjectSummaries.forEach(({ subject: s, items, prog }) => {
-    items.forEach(key => {
-      const t = prog[key];
-      if (!t) return;
-      totalCorrect += t.correctAnswers;
-      totalWrong += t.wrongAnswers;
-      const st = getItemStatus(t);
-      if (st.status === 'overdue' || st.status === 'due') {
-        dueList.push({ subjectId: s.id, subjectLabel: s.label, key, label: s.itemLabel(key), status: st });
-      }
-    });
-  });
-  const totalAccuracy = totalCorrect + totalWrong > 0 ? Math.round(totalCorrect / (totalCorrect + totalWrong) * 100) : 0;
-  const streak = calculateStreak(progress);
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   return (
     <div className="min-h-screen pb-24 bg-slate-50 dark:bg-slate-950">
       {showInstall && (
-        <div className="fixed top-0 left-0 right-0 bg-primary-600 text-white px-4 py-3 flex justify-between items-center z-50 animate-fade-in">
+        <div className="fixed top-0 left-0 right-0 bg-primary-600 text-white px-4 py-3 flex justify-between items-center z-40 animate-fade-in">
           <span className="text-sm font-medium">Install MathMaster for offline use</span>
           <button onClick={handleInstall} className="bg-white/20 hover:bg-white/30 px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors">
             Install
@@ -254,36 +341,67 @@ export default function MathMaster() {
       )}
 
       <Toast {...toast} onClose={closeToast} />
+      <SettingsDrawer
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        updateSettings={updateSettings}
+        onResetAll={() => { resetAll(); showToast('Data Reset', 'All progress has been cleared.'); }}
+      />
 
       <main className="max-w-lg mx-auto px-4 pt-4">
         {/* DASHBOARD */}
         {page === 'dashboard' && (
           <div className="animate-fade-in">
-            <div className="mb-6">
-              <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Dashboard</h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Master the math facts worth memorizing</p>
+            <TopBar title={greeting} subtitle="Here's where you stand" onMenu={() => setSettingsOpen(true)} />
+
+            <div className="bg-gradient-to-br from-primary-500 to-primary-700 rounded-2xl p-5 text-white shadow-lg shadow-primary-500/20 mb-4">
+              <div className="flex justify-between items-start mb-4">
+                <div>
+                  <div className="text-3xl font-extrabold leading-none">
+                    {learnedCount}<span className="text-lg font-semibold opacity-70"> / {totalItemsCount}</span>
+                  </div>
+                  <div className="text-sm opacity-90 mt-1">facts mastered overall</div>
+                </div>
+                <div className="text-right flex items-center gap-1.5">
+                  <Flame className="w-5 h-5" />
+                  <div>
+                    <div className="text-xl font-extrabold leading-none">{streak}</div>
+                    <div className="text-[11px] opacity-90">day streak</div>
+                  </div>
+                </div>
+              </div>
+              <div className="h-2 bg-white/20 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-white rounded-full transition-all duration-500"
+                  style={{ width: `${totalItemsCount > 0 ? Math.round(learnedCount / totalItemsCount * 100) : 0}%` }}
+                />
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 mb-6">
-              <StatsCard value={learnedCount} label="Items Learned" color="blue" />
+            <div className="grid grid-cols-2 gap-3 mb-4">
               <StatsCard value={dueList.length} label="Reviews Due" color={dueList.length > 0 ? 'red' : 'green'} />
               <StatsCard value={`${totalAccuracy}%`} label="Overall Accuracy" color={totalAccuracy >= 80 ? 'green' : totalAccuracy >= 50 ? 'yellow' : 'red'} />
-              <StatsCard value={streak} label="Day Streak" color="yellow" />
             </div>
 
             <button
-              onClick={() => navigate('browse')}
-              className="w-full bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3.5 rounded-2xl transition-colors active:scale-[0.98] mb-6 flex items-center justify-center gap-2"
+              onClick={() => navigate('adders-config')}
+              className="w-full flex items-center gap-3 bg-gradient-to-r from-amber-400 to-orange-500 text-white rounded-2xl p-4 mb-4 shadow-lg shadow-orange-500/20 active:scale-[0.98] transition-transform"
             >
-              <Play className="w-4 h-4" />
-              Browse Subjects
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <Zap className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <div className="font-bold">Quick Math Drill</div>
+                <div className="text-xs opacity-90">Rapid addition, subtraction, multiplication & division</div>
+              </div>
             </button>
 
             {dueList.length > 0 && (
-              <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-6">
-                <h2 className="font-bold text-lg mb-4">Due for Review</h2>
+              <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
+                <h2 className="font-bold text-lg mb-3">Due for Review</h2>
                 <div className="space-y-2">
-                  {dueList.slice(0, 12).map(d => (
+                  {dueList.slice(0, 6).map(d => (
                     <button
                       key={`${d.subjectId}-${d.key}`}
                       onClick={() => openSubject(d.subjectId)}
@@ -299,6 +417,45 @@ export default function MathMaster() {
                     </button>
                   ))}
                 </div>
+                {dueList.length > 6 && (
+                  <div className="text-xs text-primary-500 font-semibold mt-3">+{dueList.length - 6} more due</div>
+                )}
+              </div>
+            )}
+
+            {continueLearning.length > 0 && (
+              <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
+                <h2 className="font-bold text-lg mb-3">Continue Learning</h2>
+                <div className="space-y-3">
+                  {continueLearning.map(({ subject: s, learned, items }) => (
+                    <button key={s.id} onClick={() => openSubject(s.id)} className="w-full text-left">
+                      <div className="flex justify-between items-center mb-1.5">
+                        <span className="font-semibold text-sm">{s.label}</span>
+                        <span className="text-xs text-slate-400">{learned}/{items.length}</span>
+                      </div>
+                      <div className="h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div className="h-full bg-primary-500 rounded-full" style={{ width: `${Math.round(learned / items.length * 100)}%` }} />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {notStarted.length > 0 && (
+              <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
+                <h2 className="font-bold text-lg mb-3">Not Started Yet</h2>
+                <div className="flex flex-wrap gap-2">
+                  {notStarted.map(({ subject: s }) => (
+                    <button
+                      key={s.id}
+                      onClick={() => openSubject(s.id)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-700/50 hover:bg-slate-100 dark:hover:bg-slate-700 text-sm font-semibold transition-colors"
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -307,10 +464,19 @@ export default function MathMaster() {
         {/* BROWSE SUBJECTS */}
         {page === 'browse' && (
           <div className="animate-fade-in">
-            <div className="mb-6">
-              <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Practice</h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Choose what to memorize</p>
-            </div>
+            <TopBar title="Practice" subtitle="Choose what to memorize" onMenu={() => setSettingsOpen(true)} />
+            <button
+              onClick={() => navigate('adders-config')}
+              className="w-full flex items-center gap-3 bg-gradient-to-r from-amber-400 to-orange-500 text-white rounded-2xl p-4 mb-3 shadow-lg shadow-orange-500/20 active:scale-[0.98] transition-transform"
+            >
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <Zap className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <div className="font-bold">Quick Math Drill</div>
+                <div className="text-xs opacity-90">Configurable rapid-fire arithmetic</div>
+              </div>
+            </button>
             <div className="space-y-3">
               {subjectSummaries.map(({ subject: s, items, learned }) => (
                 <button
@@ -334,62 +500,174 @@ export default function MathMaster() {
           </div>
         )}
 
+        {/* ADDERS CONFIG */}
+        {page === 'adders-config' && (
+          <div className="animate-fade-in">
+            <TopBar title="Quick Math Drill" subtitle="Rapid-fire arithmetic practice" onBack={goBack} />
+
+            <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Operations</div>
+              <div className="grid grid-cols-2 gap-2">
+                {(['add', 'sub', 'mul', 'div'] as AddersOp[]).map(op => {
+                  const disabled = op === 'div' && settings.addersOperandCount > 2;
+                  const active = settings.addersOperations.includes(op);
+                  return (
+                    <button
+                      key={op}
+                      disabled={disabled}
+                      onClick={() => toggleAddersOperation(op)}
+                      className={`py-3 rounded-xl border-2 font-bold transition-colors ${
+                        disabled
+                          ? 'opacity-40 cursor-not-allowed border-slate-200 dark:border-slate-700 text-slate-400'
+                          : active
+                          ? 'border-primary-500 bg-primary-500 text-white'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <div className="text-lg">{ADDERS_OP_SYMBOLS[op]}</div>
+                      <div className="text-xs font-medium">{ADDERS_OP_LABELS[op]}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              {settings.addersOperandCount > 2 && <p className="text-xs text-slate-400 mt-2">Division only supports 2 numbers.</p>}
+            </div>
+
+            <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">How Many Numbers?</div>
+              <div className="flex gap-2">
+                {[2, 3, 4].map(n => (
+                  <button
+                    key={n}
+                    onClick={() => setAddersOperandCount(n)}
+                    className={`flex-1 py-2.5 rounded-xl border-2 font-bold transition-colors ${
+                      settings.addersOperandCount === n
+                        ? 'border-primary-500 bg-primary-500 text-white'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Digits per Number</div>
+              <div className="space-y-3">
+                {settings.addersDigits.map((d, i) => (
+                  <div key={i} className="flex items-center justify-between">
+                    <span className="text-sm font-medium">Number {i + 1}</span>
+                    <div className="flex items-center gap-3">
+                      <button onClick={() => setAddersDigit(i, -1)} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center font-bold active:scale-95">−</button>
+                      <span className="w-14 text-center font-bold text-primary-500 text-sm">{d}-digit</span>
+                      <button onClick={() => setAddersDigit(i, 1)} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center font-bold active:scale-95">+</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-6">
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Answer Interval</div>
+              <div className="flex justify-between text-sm font-medium mb-2">
+                <span>Time per question</span>
+                <span className="text-primary-500 font-bold">{settings.addersInterval}s</span>
+              </div>
+              <input
+                type="range" min="3" max="30" step="1"
+                value={settings.addersInterval}
+                onChange={(e) => updateSettings({ addersInterval: parseInt(e.target.value) })}
+                className="w-full h-2 bg-slate-200 dark:bg-slate-600 rounded-lg appearance-none cursor-pointer accent-primary-500"
+              />
+            </div>
+
+            <button
+              onClick={() => { startAddersSession(); navigate('active'); }}
+              className="w-full bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3.5 rounded-xl transition-colors active:scale-[0.98]"
+            >
+              Start Drill
+            </button>
+          </div>
+        )}
+
         {/* SUBJECT ITEM PICKER */}
         {page === 'subject' && (
           <div className="animate-fade-in">
-            <div className="mb-6">
-              <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">{subject.label}</h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{subject.description}</p>
-            </div>
+            <TopBar title={subject.label} subtitle={subject.description} onBack={goBack} />
 
             <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-6">
               {subject.kind === 'quiz' ? (
                 <>
-                  <div className="flex justify-between items-center mb-4">
-                    <span className="font-semibold">Choose Item(s)</span>
-                    {subject.hasRangeToggle && (
-                      <div className="flex gap-1.5">
-                        {TABLE_RANGE_OPTIONS.map(max => (
-                          <button
-                            key={max}
-                            onClick={() => updateSettings({ tableRangeMax: max })}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                              settings.tableRangeMax === max
-                                ? 'bg-primary-500 text-white'
-                                : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
-                            2-{max}
+                  <div className="flex justify-between items-center mb-1">
+                    <span className="font-semibold text-sm">
+                      {customSelect ? `${selectedItems.length} selected` : `All ${subjectItems.length} items`}
+                    </span>
+                    <div className="flex gap-3">
+                      {customSelect ? (
+                        <>
+                          <button onClick={toggleSelectAll} className="text-xs font-semibold text-primary-500">
+                            {allSelected ? 'Deselect All' : 'Select All'}
                           </button>
-                        ))}
-                      </div>
-                    )}
+                          <button onClick={exitCustomSelect} className="text-xs font-semibold text-slate-400">Cancel</button>
+                        </>
+                      ) : (
+                        <button onClick={enterCustomSelect} className="text-xs font-semibold text-primary-500">Customize Selection</button>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-400 mb-4">Tap to select one or more to practice together.</p>
+                  {subject.hasRangeToggle && (
+                    <div className="flex gap-1.5 mb-4">
+                      {TABLE_RANGE_OPTIONS.map(max => (
+                        <button
+                          key={max}
+                          onClick={() => updateSettings({ tableRangeMax: max })}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                            settings.tableRangeMax === max
+                              ? 'bg-primary-500 text-white'
+                              : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          2-{max}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <ItemGrid
                     items={subjectItems}
                     progress={subjectProgress}
-                    selected={selectedItems}
-                    onSelect={toggleItem}
+                    selected={customSelect ? selectedItems : undefined}
+                    onSelect={customSelect ? toggleItem : undefined}
                     labelFor={subject.itemLabel}
                     compact={subject.id === 'trig'}
+                    interactive={customSelect}
                   />
-                  {selectedItems.length > 0 && (
-                    <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-700 animate-slide-up">
-                      <div className="font-bold text-lg mb-4">{selectedItems.length} item{selectedItems.length > 1 ? 's' : ''} selected</div>
-                      <button onClick={startQuizSession} className="w-full bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors active:scale-[0.98]">
-                        Start Practice
-                      </button>
-                    </div>
-                  )}
+                  <button
+                    onClick={() => { startQuizSession(); navigate('active'); }}
+                    disabled={customSelect && selectedItems.length === 0}
+                    className="w-full mt-6 bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors active:scale-[0.98] disabled:opacity-40"
+                  >
+                    Start Practice {customSelect ? `(${selectedItems.length})` : `(All ${subjectItems.length})`}
+                  </button>
                 </>
               ) : (
                 <>
                   <div className="flex justify-between items-center mb-4">
-                    <span className="font-semibold">Choose Card(s)</span>
-                    <button onClick={() => setSelectedItems(subjectItems)} className="text-xs text-primary-500 font-semibold">
-                      Select All
-                    </button>
+                    <span className="font-semibold text-sm">
+                      {customSelect ? `${selectedItems.length} selected` : `All ${subjectItems.length} cards`}
+                    </span>
+                    <div className="flex gap-3">
+                      {customSelect ? (
+                        <>
+                          <button onClick={toggleSelectAll} className="text-xs font-semibold text-primary-500">
+                            {allSelected ? 'Deselect All' : 'Select All'}
+                          </button>
+                          <button onClick={exitCustomSelect} className="text-xs font-semibold text-slate-400">Cancel</button>
+                        </>
+                      ) : (
+                        <button onClick={enterCustomSelect} className="text-xs font-semibold text-primary-500">Customize Selection</button>
+                      )}
+                    </div>
                   </div>
                   <FlashcardPicker
                     items={subjectItems}
@@ -397,14 +675,15 @@ export default function MathMaster() {
                     progress={subjectProgress}
                     selected={selectedItems}
                     onToggle={toggleItem}
+                    interactive={customSelect}
                   />
-                  {selectedItems.length > 0 && (
-                    <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-700 animate-slide-up">
-                      <button onClick={startFlashcardSession} className="w-full bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors active:scale-[0.98]">
-                        Start Flashcards ({selectedItems.length})
-                      </button>
-                    </div>
-                  )}
+                  <button
+                    onClick={() => { startFlashcardSession(); navigate('active'); }}
+                    disabled={customSelect && selectedItems.length === 0}
+                    className="w-full mt-6 bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors active:scale-[0.98] disabled:opacity-40"
+                  >
+                    Start Flashcards {customSelect ? `(${selectedItems.length})` : `(All ${subjectItems.length})`}
+                  </button>
                 </>
               )}
             </div>
@@ -414,15 +693,7 @@ export default function MathMaster() {
         {/* ACTIVE QUIZ */}
         {page === 'active' && activeKind === 'quiz' && practice && (
           <div className="animate-fade-in">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold">{subject.label}</h2>
-              <button
-                onClick={stopActiveSession}
-                className="bg-danger/10 hover:bg-danger/20 text-danger font-semibold px-4 py-2 rounded-xl text-sm transition-colors"
-              >
-                Stop
-              </button>
-            </div>
+            <TopBar title={subject.label} onBack={stopActiveSession} />
 
             <div className="grid grid-cols-3 gap-2 mb-4">
               <div className="bg-white dark:bg-slate-800 rounded-xl p-3 text-center border border-slate-100 dark:border-slate-700">
@@ -442,7 +713,7 @@ export default function MathMaster() {
             </div>
 
             <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 border border-slate-100 dark:border-slate-700 shadow-sm text-center">
-              {settings.timer && <TimerBar percentage={timerPct} />}
+              {settings.timer && <TimerBar percentage={timerPct} totalSeconds={settings.timerDuration} />}
 
               <div className="text-4xl sm:text-5xl font-extrabold my-8 tracking-wider">
                 {practice.currentQuestion?.prompt} = ?
@@ -458,14 +729,8 @@ export default function MathMaster() {
                     } else {
                       btnClass += 'bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-800 dark:text-slate-200 hover:border-primary-500 hover:text-primary-500';
                     }
-
                     return (
-                      <button
-                        key={i}
-                        onClick={() => handleOptionClick(i)}
-                        disabled={practice.answered}
-                        className={btnClass}
-                      >
+                      <button key={i} onClick={() => handleOptionClick(i)} disabled={practice.answered} className={btnClass}>
                         {opt}
                       </button>
                     );
@@ -474,21 +739,13 @@ export default function MathMaster() {
               ) : (
                 <div className="space-y-4">
                   <input
-                    id="answerInput"
-                    type="number"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    placeholder="?"
+                    id="answerInput" type="number" inputMode="numeric" pattern="[0-9]*" placeholder="?"
                     disabled={practice.answered}
                     onKeyDown={(e) => e.key === 'Enter' && handleTypedSubmit()}
                     className="w-full py-4 text-center text-4xl font-extrabold rounded-xl border-2 border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white outline-none focus:border-primary-500 transition-colors disabled:opacity-50"
                     autoFocus
                   />
-                  <button
-                    onClick={handleTypedSubmit}
-                    disabled={practice.answered}
-                    className="w-full bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50"
-                  >
+                  <button onClick={handleTypedSubmit} disabled={practice.answered} className="w-full bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50">
                     Submit
                   </button>
                 </div>
@@ -497,10 +754,7 @@ export default function MathMaster() {
               <div className={`mt-6 font-bold text-lg h-8 ${feedback.type === 'correct' ? 'text-success' : feedback.type === 'wrong' ? 'text-danger' : ''}`}>
                 {feedback.text}
               </div>
-
-              <div className="text-sm text-slate-400 mt-2">
-                Question {practice.total}
-              </div>
+              <div className="text-sm text-slate-400 mt-2">Question {practice.total}</div>
             </div>
           </div>
         )}
@@ -508,15 +762,7 @@ export default function MathMaster() {
         {/* ACTIVE FLASHCARDS */}
         {page === 'active' && activeKind === 'flashcard' && flashcards && flashcards.index < flashcards.order.length && (
           <div className="animate-fade-in">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold">{subject.label}</h2>
-              <button
-                onClick={stopActiveSession}
-                className="bg-danger/10 hover:bg-danger/20 text-danger font-semibold px-4 py-2 rounded-xl text-sm transition-colors"
-              >
-                Stop
-              </button>
-            </div>
+            <TopBar title={subject.label} onBack={stopActiveSession} />
 
             <div className="grid grid-cols-3 gap-2 mb-4">
               <div className="bg-white dark:bg-slate-800 rounded-xl p-3 text-center border border-slate-100 dark:border-slate-700">
@@ -539,20 +785,70 @@ export default function MathMaster() {
           </div>
         )}
 
+        {/* ACTIVE ADDERS DRILL */}
+        {page === 'active' && activeKind === 'adders' && adders && (
+          <div className="animate-fade-in">
+            <TopBar title="Quick Math Drill" onBack={stopActiveSession} />
+
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 text-center border border-slate-100 dark:border-slate-700">
+                <div className="text-lg font-bold text-success">{adders.correct}</div>
+                <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Correct</div>
+              </div>
+              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 text-center border border-slate-100 dark:border-slate-700">
+                <div className="text-lg font-bold text-danger">{adders.wrong}</div>
+                <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Wrong</div>
+              </div>
+              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 text-center border border-slate-100 dark:border-slate-700">
+                <div className="text-lg font-bold text-primary-500">
+                  {adders.total > 0 ? Math.round(adders.correct / adders.total * 100) : 0}%
+                </div>
+                <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Accuracy</div>
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 border border-slate-100 dark:border-slate-700 shadow-sm text-center">
+              <TimerBar percentage={addersTimerPct} totalSeconds={settings.addersInterval} />
+
+              <div className="text-4xl sm:text-5xl font-extrabold my-8 tracking-wider">
+                {adders.currentQuestion?.prompt} = ?
+              </div>
+
+              <div className="space-y-4">
+                <input
+                  id="addersInput" type="number" inputMode="numeric" placeholder="?"
+                  disabled={adders.answered}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddersSubmit()}
+                  className="w-full py-4 text-center text-4xl font-extrabold rounded-xl border-2 border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white outline-none focus:border-primary-500 transition-colors disabled:opacity-50"
+                  autoFocus
+                />
+                <button onClick={handleAddersSubmit} disabled={adders.answered} className="w-full bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50">
+                  Submit
+                </button>
+              </div>
+
+              <div className={`mt-6 font-bold text-lg h-8 ${addersFeedback.type === 'correct' ? 'text-success' : addersFeedback.type === 'wrong' ? 'text-danger' : ''}`}>
+                {addersFeedback.text}
+              </div>
+              <div className="text-sm text-slate-400 mt-2">Question {adders.total}</div>
+            </div>
+          </div>
+        )}
+
         {/* RESULTS */}
-        {page === 'results' && (practice || flashcards) && (() => {
+        {page === 'results' && (practice || flashcards || adders) && (() => {
           const stats = activeKind === 'quiz'
             ? { correct: practice!.correct, wrong: practice!.wrong, total: practice!.total, bestStreak: practice!.bestStreak }
-            : { correct: flashcards!.correct, wrong: flashcards!.wrong, total: flashcards!.total, bestStreak: flashcards!.bestStreak };
+            : activeKind === 'flashcard'
+            ? { correct: flashcards!.correct, wrong: flashcards!.wrong, total: flashcards!.total, bestStreak: flashcards!.bestStreak }
+            : { correct: adders!.correct, wrong: adders!.wrong, total: adders!.total, bestStreak: adders!.bestStreak };
           const acc = stats.total > 0 ? Math.round(stats.correct / stats.total * 100) : 0;
           const color = acc >= 80 ? 'text-success' : acc >= 50 ? 'text-warning' : 'text-danger';
           const msg = acc >= 90 ? 'Outstanding!' : acc >= 80 ? 'Great job!' : acc >= 60 ? 'Good effort!' : 'Keep practicing!';
 
           return (
             <div className="animate-fade-in">
-              <div className="mb-6">
-                <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Practice Complete!</h1>
-              </div>
+              <TopBar title="Practice Complete!" onBack={goBack} />
 
               <div className="bg-white dark:bg-slate-800 rounded-2xl p-8 border border-slate-100 dark:border-slate-700 shadow-sm text-center mb-6">
                 <div className={`text-7xl font-extrabold ${color} mb-2`}>{acc}%</div>
@@ -570,12 +866,17 @@ export default function MathMaster() {
 
                 <div className="flex gap-3">
                   <button
-                    onClick={activeKind === 'quiz' ? startQuizSession : startFlashcardSession}
+                    onClick={() => {
+                      if (activeKind === 'quiz') startQuizSession();
+                      else if (activeKind === 'flashcard') startFlashcardSession();
+                      else startAddersSession();
+                      replacePage('active');
+                    }}
                     className="flex-1 bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors active:scale-[0.98]"
                   >
                     Practice Again
                   </button>
-                  <button onClick={() => navigate('dashboard')} className="flex-1 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold py-3 rounded-xl transition-colors active:scale-[0.98]">
+                  <button onClick={() => navigateRoot('dashboard')} className="flex-1 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold py-3 rounded-xl transition-colors active:scale-[0.98]">
                     Dashboard
                   </button>
                 </div>
@@ -584,14 +885,10 @@ export default function MathMaster() {
           );
         })()}
 
-        {/* LEARNING LOG */}
+        {/* LOG (folder root) */}
         {page === 'log' && (
           <div className="animate-fade-in">
-            <div className="mb-6">
-              <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Learning Log</h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Track your mastery across every subject</p>
-            </div>
-
+            <TopBar title="Learning Log" subtitle="Track your mastery, subject by subject" onMenu={() => setSettingsOpen(true)} />
             {learnedCount === 0 ? (
               <div className="text-center py-16 text-slate-400">
                 <FileText className="w-16 h-16 mx-auto mb-4 opacity-50" />
@@ -599,97 +896,32 @@ export default function MathMaster() {
                 <div className="text-sm mt-2">Start practicing to build your log!</div>
               </div>
             ) : (
-              subjectSummaries.map(({ subject: s, prog }) => {
-                const learnedKeys = s.getItems(settings).filter(k => prog[k]?.learnedDate);
-                if (learnedKeys.length === 0) return null;
-                return (
-                  <div key={s.id} className="mb-6">
-                    <h2 className="font-bold text-lg mb-3">{s.label}</h2>
-                    {learnedKeys.map(key => {
-                      const t = prog[key];
-                      const st = getItemStatus(t);
-                      const label = s.itemLabel(key);
-                      return (
-                        <div key={key} className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4 animate-slide-up">
-                          <div className="flex justify-between items-start mb-4">
-                            <div>
-                              <div className="text-xl font-extrabold">{label}</div>
-                              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                Started: {formatDate(t.learnedDate)}
-                              </div>
-                            </div>
-                            <Badge variant={st.className === 'completed' ? 'green' : st.className === 'overdue' ? 'red' : st.className === 'upcoming' ? 'yellow' : 'blue'}>
-                              {st.label}
-                            </Badge>
-                          </div>
-
-                          <div className="grid grid-cols-3 gap-2 mb-4">
-                            <div className="bg-slate-50 dark:bg-slate-700/50 rounded-xl p-2.5 text-center">
-                              <div className="text-base font-bold text-primary-500">{t.accuracy}%</div>
-                              <div className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Accuracy</div>
-                            </div>
-                            <div className="bg-slate-50 dark:bg-slate-700/50 rounded-xl p-2.5 text-center">
-                              <div className="text-base font-bold text-success">{t.correctAnswers}</div>
-                              <div className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Correct</div>
-                            </div>
-                            <div className="bg-slate-50 dark:bg-slate-700/50 rounded-xl p-2.5 text-center">
-                              <div className="text-base font-bold text-warning">{t.bestStreak}</div>
-                              <div className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Best Streak</div>
-                            </div>
-                          </div>
-
-                          <StageIndicator currentStage={t.currentStage} />
-                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-                            Stage {t.currentStage + 1}/{REVIEW_SCHEDULE.length} · Day {REVIEW_SCHEDULE[t.currentStage] || 0}
-                          </div>
-
-                          {t.reviewHistory.length > 0 && (
-                            <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
-                              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">Review History</div>
-                              <div className="space-y-1 max-h-32 overflow-y-auto no-scrollbar">
-                                {t.reviewHistory.map((rh, i) => (
-                                  <div key={i} className="flex justify-between text-sm py-1">
-                                    <span className="text-slate-600 dark:text-slate-300">Review {i + 1}</span>
-                                    <span className="text-slate-400">{formatDate(rh)}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="flex gap-3 mt-4">
-                            <button
-                              onClick={() => openSubject(s.id)}
-                              className="flex-1 bg-primary-500 hover:bg-primary-600 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
-                            >
-                              Practice
-                            </button>
-                            <button
-                              onClick={() => handleMarkReviewed(s.id, key, label)}
-                              disabled={t.currentStage >= REVIEW_SCHEDULE.length - 1}
-                              className="flex-1 bg-success/10 hover:bg-success/20 text-success text-sm font-semibold py-2.5 rounded-xl transition-colors disabled:opacity-40"
-                            >
-                              Mark Reviewed
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })
+              <div className="space-y-3">
+                {subjectSummaries.filter(s => s.learned > 0).map(({ subject: s, items, learned, avgAccuracy }) => (
+                  <button
+                    key={s.id}
+                    onClick={() => openItemsFolder(s.id, 'log')}
+                    className="w-full flex justify-between items-center gap-3 p-4 rounded-2xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm hover:border-primary-500 transition-colors text-left"
+                  >
+                    <div>
+                      <div className="font-bold text-lg">{s.label}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">{learned}/{items.length} learned · {avgAccuracy}% accuracy</div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant={learned === items.length ? 'green' : 'blue'}>{learned}/{items.length}</Badge>
+                      <ChevronRight className="w-4 h-4 text-slate-300" />
+                    </div>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         )}
 
-        {/* FORGETTING CURVE */}
+        {/* CURVE (folder root) */}
         {page === 'curve' && (
           <div className="animate-fade-in">
-            <div className="mb-6">
-              <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Forgetting Curve</h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Ebbinghaus review schedule</p>
-            </div>
-
+            <TopBar title="Forgetting Curve" subtitle="Ebbinghaus review schedule, by subject" onMenu={() => setSettingsOpen(true)} />
             {learnedCount === 0 ? (
               <div className="text-center py-16 text-slate-400">
                 <TrendingUp className="w-16 h-16 mx-auto mb-4 opacity-50" />
@@ -697,293 +929,170 @@ export default function MathMaster() {
                 <div className="text-sm mt-2">Learn some items first!</div>
               </div>
             ) : (
-              subjectSummaries.map(({ subject: s, prog }) => {
-                const learnedKeys = s.getItems(settings).filter(k => prog[k]?.learnedDate);
-                if (learnedKeys.length === 0) return null;
-                return (
-                  <div key={s.id} className="mb-6">
-                    <h2 className="font-bold text-lg mb-3">{s.label}</h2>
-                    {learnedKeys.map(key => {
-                      const t = prog[key];
-                      const label = s.itemLabel(key);
-                      const ds = t.learnedDate ? daysSince(t.learnedDate) : 0;
-                      const nextDay = t.nextReview ? Math.floor((new Date(t.nextReview).getTime() - new Date(t.learnedDate!).getTime()) / (1000 * 60 * 60 * 24)) : null;
-
-                      return (
-                        <div key={key} className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
-                          <div className="flex justify-between items-start mb-4">
-                            <div>
-                              <div className="text-xl font-extrabold">{label}</div>
-                              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                Day {ds} since learning
-                              </div>
-                            </div>
-                            <Badge variant={t.currentStage >= REVIEW_SCHEDULE.length - 1 ? 'green' : 'blue'}>
-                              {t.currentStage >= REVIEW_SCHEDULE.length - 1 ? 'Mastered' : `Stage ${t.currentStage + 1}`}
-                            </Badge>
-                          </div>
-
-                          <ForgettingCurveChart table={t} />
-
-                          <div className="flex flex-wrap gap-4 mt-4 text-xs">
-                            <div className="flex items-center gap-2">
-                              <div className="w-2.5 h-2.5 rounded-full bg-success" />
-                              <span className="text-slate-600 dark:text-slate-300">Completed ({t.reviewHistory.length})</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <div className="w-2.5 h-2.5 rounded-full bg-primary-500" />
-                              <span className="text-slate-600 dark:text-slate-300">Current</span>
-                            </div>
-                            {nextDay !== null && (
-                              <div className="flex items-center gap-2">
-                                <div className="w-2.5 h-2.5 rounded-full bg-warning" />
-                                <span className="text-slate-600 dark:text-slate-300">Next: Day {nextDay}</span>
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="mt-4">
-                            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">Review Schedule</div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {REVIEW_SCHEDULE.map((day, i) => {
-                                let variant: 'green' | 'blue' | 'yellow' | 'gray' = 'gray';
-                                if (i < t.currentStage) variant = 'green';
-                                else if (i === t.currentStage) variant = 'blue';
-                                else if (i === t.currentStage + 1) variant = 'yellow';
-                                return (
-                                  <div key={day} className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                                    variant === 'green' ? 'bg-success/15 text-success' :
-                                    variant === 'blue' ? 'bg-primary-500/15 text-primary-600' :
-                                    variant === 'yellow' ? 'bg-warning/15 text-warning' :
-                                    'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
-                                  }`}>
-                                    Day {day}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })
+              <div className="space-y-3">
+                {subjectSummaries.filter(s => s.learned > 0).map(({ subject: s, items, learned, dueCount }) => (
+                  <button
+                    key={s.id}
+                    onClick={() => openItemsFolder(s.id, 'curve')}
+                    className="w-full flex justify-between items-center gap-3 p-4 rounded-2xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm hover:border-primary-500 transition-colors text-left"
+                  >
+                    <div>
+                      <div className="font-bold text-lg">{s.label}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        {learned}/{items.length} learned · {dueCount > 0 ? `${dueCount} due for review` : 'On track'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant={dueCount > 0 ? 'yellow' : 'green'}>{dueCount > 0 ? `${dueCount} due` : 'On track'}</Badge>
+                      <ChevronRight className="w-4 h-4 text-slate-300" />
+                    </div>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         )}
 
-        {/* SETTINGS */}
-        {page === 'settings' && (
+        {/* ITEMS FOLDER (learned items within one subject) */}
+        {page === 'items-folder' && (
           <div className="animate-fade-in">
-            <div className="mb-6">
-              <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Settings</h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Customize your experience</p>
-            </div>
-
-            <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm space-y-6">
-              {/* Question Mode */}
-              <div>
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Question Mode</div>
-                <div className="flex items-center justify-between py-2">
-                  <div className="flex items-center gap-3">
-                    {settings.mode === 'multiple' ? <MousePointer className="w-5 h-5 text-slate-400" /> : <Type className="w-5 h-5 text-slate-400" />}
-                    <span className="font-medium">{settings.mode === 'multiple' ? 'Multiple Choice' : 'Type Answer'}</span>
-                  </div>
+            <TopBar title={subject.label} subtitle="Learned items" onBack={goBack} />
+            <div className="space-y-2">
+              {subjectItems.filter(k => subjectProgress[k]?.learnedDate).map(key => {
+                const t = subjectProgress[key];
+                const st = getItemStatus(t);
+                return (
                   <button
-                    onClick={() => updateSettings({ mode: settings.mode === 'multiple' ? 'input' : 'multiple' })}
-                    className={`relative w-14 h-7 rounded-full transition-colors ${settings.mode === 'multiple' ? 'bg-primary-500' : 'bg-slate-200 dark:bg-slate-600'}`}
+                    key={key}
+                    onClick={() => openItemDetail(subjectId, key)}
+                    className="w-full flex justify-between items-center gap-3 p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm hover:border-primary-500 transition-colors text-left"
                   >
-                    <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${settings.mode === 'multiple' ? 'translate-x-7' : 'translate-x-0.5'}`} />
-                  </button>
-                </div>
-                <p className="text-xs text-slate-400 mt-1">
-                  {settings.mode === 'multiple' ? 'Tap an option to answer instantly' : 'Type your answer where possible (numeric subjects only)'}
-                </p>
-              </div>
-
-              {/* Exclude Multipliers */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-700">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Exclude Multipliers (Times Tables)</div>
-                <p className="text-xs text-slate-400 mb-3">
-                  Numbers you select won't be used as the second factor (e.g. exclude ×1, ×5, ×10 to skip the obvious ones).
-                </p>
-                <div className="grid grid-cols-5 gap-2">
-                  {Array.from({ length: 20 }, (_, i) => i + 1).map(n => {
-                    const isExcluded = settings.excludedMultipliers.includes(n);
-                    return (
-                      <button
-                        key={n}
-                        onClick={() => {
-                          const next = isExcluded
-                            ? settings.excludedMultipliers.filter(x => x !== n)
-                            : [...settings.excludedMultipliers, n];
-                          updateSettings({ excludedMultipliers: next });
-                        }}
-                        className={`aspect-square rounded-lg border-2 font-bold text-sm transition-all flex items-center justify-center active:scale-95 ${
-                          isExcluded
-                            ? 'border-danger bg-danger/10 text-danger'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-primary-500 hover:text-primary-500'
-                        }`}
-                      >
-                        {n}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Timer */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-700">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Timer</div>
-                <div className="flex items-center justify-between py-2">
-                  <div className="flex items-center gap-3">
-                    <Clock className="w-5 h-5 text-slate-400" />
-                    <span className="font-medium">Enable Timer</span>
-                  </div>
-                  <button
-                    onClick={() => updateSettings({ timer: !settings.timer })}
-                    className={`relative w-14 h-7 rounded-full transition-colors ${settings.timer ? 'bg-primary-500' : 'bg-slate-200 dark:bg-slate-600'}`}
-                  >
-                    <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${settings.timer ? 'translate-x-7' : 'translate-x-0.5'}`} />
-                  </button>
-                </div>
-
-                {settings.timer && (
-                  <div className="mt-4 animate-slide-up">
-                    <div className="flex justify-between text-sm font-medium mb-2">
-                      <span>Time Limit</span>
-                      <span className="text-primary-500 font-bold">{settings.timerDuration}s</span>
+                    <div>
+                      <div className="font-semibold">{subject.itemLabel(key)}</div>
+                      <div className="text-xs text-slate-400">{t.accuracy}% accuracy · Stage {t.currentStage + 1}/{REVIEW_SCHEDULE.length}</div>
                     </div>
-                    <input
-                      type="range"
-                      min="5"
-                      max="300"
-                      step="5"
-                      value={settings.timerDuration}
-                      onChange={(e) => updateSettings({ timerDuration: parseInt(e.target.value) })}
-                      className="w-full h-2 bg-slate-200 dark:bg-slate-600 rounded-lg appearance-none cursor-pointer accent-primary-500"
-                    />
-                    <div className="flex justify-between text-xs text-slate-400 mt-1">
-                      <span>5s</span>
-                      <span>300s</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Auto Advance */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-700">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Auto Advance</div>
-                <div className="flex justify-between text-sm font-medium mb-2">
-                  <span>Delay after answer</span>
-                  <span className="text-primary-500 font-bold">{settings.autoDelay}s</span>
-                </div>
-                <input
-                  type="range"
-                  min="0.5"
-                  max="5"
-                  step="0.5"
-                  value={settings.autoDelay}
-                  onChange={(e) => updateSettings({ autoDelay: parseFloat(e.target.value) })}
-                  className="w-full h-2 bg-slate-200 dark:bg-slate-600 rounded-lg appearance-none cursor-pointer accent-primary-500"
-                />
-              </div>
-
-              {/* Effects */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-700">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Effects</div>
-
-                <div className="flex items-center justify-between py-3 border-b border-slate-50 dark:border-slate-700/50">
-                  <div className="flex items-center gap-3">
-                    {settings.sound ? <Volume2 className="w-5 h-5 text-slate-400" /> : <VolumeX className="w-5 h-5 text-slate-400" />}
-                    <span className="font-medium">Sound Effects</span>
-                  </div>
-                  <button
-                    onClick={() => updateSettings({ sound: !settings.sound })}
-                    className={`relative w-14 h-7 rounded-full transition-colors ${settings.sound ? 'bg-primary-500' : 'bg-slate-200 dark:bg-slate-600'}`}
-                  >
-                    <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${settings.sound ? 'translate-x-7' : 'translate-x-0.5'}`} />
+                    <Badge variant={st.className === 'completed' ? 'green' : st.className === 'overdue' ? 'red' : st.className === 'upcoming' ? 'yellow' : 'blue'}>
+                      {st.label}
+                    </Badge>
                   </button>
-                </div>
-
-                <div className="flex items-center justify-between py-3">
-                  <div className="flex items-center gap-3">
-                    <Zap className="w-5 h-5 text-slate-400" />
-                    <span className="font-medium">Vibration</span>
-                  </div>
-                  <button
-                    onClick={() => updateSettings({ vibrate: !settings.vibrate })}
-                    className={`relative w-14 h-7 rounded-full transition-colors ${settings.vibrate ? 'bg-primary-500' : 'bg-slate-200 dark:bg-slate-600'}`}
-                  >
-                    <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${settings.vibrate ? 'translate-x-7' : 'translate-x-0.5'}`} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Display */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-700">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Display</div>
-
-                <div className="flex items-center justify-between py-3 border-b border-slate-50 dark:border-slate-700/50">
-                  <div className="flex items-center gap-3">
-                    <Eye className="w-5 h-5 text-slate-400" />
-                    <span className="font-medium">Show Correct Answer</span>
-                  </div>
-                  <button
-                    onClick={() => updateSettings({ showCorrect: !settings.showCorrect })}
-                    className={`relative w-14 h-7 rounded-full transition-colors ${settings.showCorrect ? 'bg-primary-500' : 'bg-slate-200 dark:bg-slate-600'}`}
-                  >
-                    <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${settings.showCorrect ? 'translate-x-7' : 'translate-x-0.5'}`} />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between py-3 border-b border-slate-50 dark:border-slate-700/50">
-                  <div className="flex items-center gap-3">
-                    <Shuffle className="w-5 h-5 text-slate-400" />
-                    <span className="font-medium">Shuffle Flashcards</span>
-                  </div>
-                  <button
-                    onClick={() => updateSettings({ shuffle: !settings.shuffle })}
-                    className={`relative w-14 h-7 rounded-full transition-colors ${settings.shuffle ? 'bg-primary-500' : 'bg-slate-200 dark:bg-slate-600'}`}
-                  >
-                    <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${settings.shuffle ? 'translate-x-7' : 'translate-x-0.5'}`} />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between py-3">
-                  <div className="flex items-center gap-3">
-                    {settings.darkMode ? <Moon className="w-5 h-5 text-slate-400" /> : <Sun className="w-5 h-5 text-slate-400" />}
-                    <span className="font-medium">Dark Mode</span>
-                  </div>
-                  <button
-                    onClick={() => updateSettings({ darkMode: !settings.darkMode })}
-                    className={`relative w-14 h-7 rounded-full transition-colors ${settings.darkMode ? 'bg-primary-500' : 'bg-slate-200 dark:bg-slate-600'}`}
-                  >
-                    <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${settings.darkMode ? 'translate-x-7' : 'translate-x-0.5'}`} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Data */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-700">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Data</div>
-                <button
-                  onClick={() => {
-                    if (confirm('Are you sure? This will erase all your progress permanently.')) {
-                      resetAll();
-                      showToast('Data Reset', 'All progress has been cleared.');
-                    }
-                  }}
-                  className="w-full flex items-center justify-center gap-2 bg-danger/10 hover:bg-danger/20 text-danger font-semibold py-3 rounded-xl transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  Reset All Data
-                </button>
-              </div>
+                );
+              })}
             </div>
           </div>
         )}
+
+        {/* ITEM DETAIL */}
+        {page === 'item-detail' && detailKey && subjectProgress[detailKey] && (() => {
+          const key = detailKey;
+          const t = subjectProgress[key];
+          const st = getItemStatus(t);
+          const label = subject.itemLabel(key);
+          const nextDay = t.nextReview && t.learnedDate
+            ? Math.floor((new Date(t.nextReview).getTime() - new Date(t.learnedDate).getTime()) / (1000 * 60 * 60 * 24))
+            : null;
+
+          return (
+            <div className="animate-fade-in">
+              <TopBar title={label} subtitle={subject.label} onBack={goBack} />
+
+              <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
+                <div className="flex justify-between items-start mb-4">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">Started: {formatDate(t.learnedDate)}</div>
+                  <Badge variant={st.className === 'completed' ? 'green' : st.className === 'overdue' ? 'red' : st.className === 'upcoming' ? 'yellow' : 'blue'}>
+                    {st.label}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-3 gap-2 mb-4">
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-xl p-2.5 text-center">
+                    <div className="text-base font-bold text-primary-500">{t.accuracy}%</div>
+                    <div className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Accuracy</div>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-xl p-2.5 text-center">
+                    <div className="text-base font-bold text-success">{t.correctAnswers}</div>
+                    <div className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Correct</div>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-xl p-2.5 text-center">
+                    <div className="text-base font-bold text-warning">{t.bestStreak}</div>
+                    <div className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Best Streak</div>
+                  </div>
+                </div>
+                <StageIndicator currentStage={t.currentStage} />
+                <div className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+                  Stage {t.currentStage + 1}/{REVIEW_SCHEDULE.length} · Day {REVIEW_SCHEDULE[t.currentStage] || 0}
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
+                <h2 className="font-bold text-lg mb-3">Forgetting Curve</h2>
+                <ForgettingCurveChart table={t} />
+                <div className="flex flex-wrap gap-4 mt-4 text-xs">
+                  <div className="flex items-center gap-2">
+                    <div className="w-2.5 h-2.5 rounded-full bg-success" />
+                    <span className="text-slate-600 dark:text-slate-300">Completed ({t.reviewHistory.length})</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-2.5 h-2.5 rounded-full bg-primary-500" />
+                    <span className="text-slate-600 dark:text-slate-300">Current</span>
+                  </div>
+                  {nextDay !== null && (
+                    <div className="flex items-center gap-2">
+                      <div className="w-2.5 h-2.5 rounded-full bg-warning" />
+                      <span className="text-slate-600 dark:text-slate-300">Next: Day {nextDay}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="mt-4">
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">Review Schedule</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REVIEW_SCHEDULE.map((day, i) => {
+                      let variant: 'green' | 'blue' | 'yellow' | 'gray' = 'gray';
+                      if (i < t.currentStage) variant = 'green';
+                      else if (i === t.currentStage) variant = 'blue';
+                      else if (i === t.currentStage + 1) variant = 'yellow';
+                      return (
+                        <div key={day} className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                          variant === 'green' ? 'bg-success/15 text-success' :
+                          variant === 'blue' ? 'bg-primary-500/15 text-primary-600' :
+                          variant === 'yellow' ? 'bg-warning/15 text-warning' :
+                          'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                        }`}>
+                          Day {day}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {t.reviewHistory.length > 0 && (
+                <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-4">
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">Review History</div>
+                  <div className="space-y-1 max-h-40 overflow-y-auto no-scrollbar">
+                    {t.reviewHistory.map((rh, i) => (
+                      <div key={i} className="flex justify-between text-sm py-1">
+                        <span className="text-slate-600 dark:text-slate-300">Review {i + 1}</span>
+                        <span className="text-slate-400">{formatDate(rh)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <button onClick={() => openSubject(subjectId)} className="flex-1 bg-primary-500 hover:bg-primary-600 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors">
+                  Practice
+                </button>
+                <button
+                  onClick={() => handleMarkReviewed(subjectId, key, label)}
+                  disabled={t.currentStage >= REVIEW_SCHEDULE.length - 1}
+                  className="flex-1 bg-success/10 hover:bg-success/20 text-success text-sm font-semibold py-2.5 rounded-xl transition-colors disabled:opacity-40"
+                >
+                  Mark Reviewed
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </main>
 
       {/* Bottom Navigation */}
@@ -994,13 +1103,12 @@ export default function MathMaster() {
             { id: 'browse' as Page, icon: Play, label: 'Practice' },
             { id: 'log' as Page, icon: FileText, label: 'Log' },
             { id: 'curve' as Page, icon: TrendingUp, label: 'Curve' },
-            { id: 'settings' as Page, icon: Settings, label: 'Settings' },
           ].map(item => {
-            const isActive = page === item.id || (item.id === 'browse' && page === 'subject');
+            const isActive = rootPage === item.id;
             return (
               <button
                 key={item.id}
-                onClick={() => navigate(item.id)}
+                onClick={() => navigateRoot(item.id)}
                 className={`flex flex-col items-center gap-1 py-2 px-4 rounded-xl transition-colors ${isActive ? 'text-primary-500' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'}`}
               >
                 <item.icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5px]' : 'stroke-2'}`} />
