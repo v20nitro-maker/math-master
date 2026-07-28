@@ -54,7 +54,7 @@ export default function SettingsDrawer({
   const rankInfo = computeRank(points);
   const highestRank = RANK_TIERS[RANK_TIERS.length - 1];
   const pointsToHighest = Math.max(0, highestRank.min - points);
-  const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
+  const [resetModal, setResetModal] = useState<'none' | 'settings' | 'data-1' | 'data-2'>('none');
 
   return (
     <>
@@ -254,17 +254,13 @@ export default function SettingsDrawer({
 
           <Section title="Data">
             <button
-              onClick={() => {
-                if (confirm("Reset all settings to their defaults? Your learned facts, test history, and rank won't be affected.")) {
-                  onResetSettings();
-                }
-              }}
+              onClick={() => setResetModal('settings')}
               className="w-full flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-semibold py-3 rounded-xl transition-colors mb-2"
             >
               Reset Settings
             </button>
             <button
-              onClick={() => setResetStep(1)}
+              onClick={() => setResetModal('data-1')}
               className="w-full flex items-center justify-center gap-2 bg-danger/10 hover:bg-danger/20 text-danger font-semibold py-3 rounded-xl transition-colors"
             >
               <Trash2 className="w-4 h-4" />
@@ -277,16 +273,35 @@ export default function SettingsDrawer({
         </div>
       </div>
 
-      {resetStep > 0 && (
+      {resetModal !== 'none' && (
         <div
           className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-5"
-          onClick={() => setResetStep(0)}
+          onClick={() => setResetModal('none')}
         >
           <div
             className="bg-white dark:bg-slate-800 rounded-2xl p-6 max-w-sm w-full shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {resetStep === 1 ? (
+            {resetModal === 'settings' ? (
+              <>
+                <AlertTriangle className="w-10 h-10 text-warning mb-3" />
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Reset Settings?</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">
+                  This restores all app preferences (timer, sound, notifications, display, etc.) to their defaults. Your learned facts, test history, and rank won't be affected.
+                </p>
+                <div className="flex gap-3">
+                  <button onClick={() => setResetModal('none')} className="flex-1 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold py-3 rounded-xl transition-colors">
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => { onResetSettings(); setResetModal('none'); }}
+                    className="flex-1 bg-primary-500 text-white hover:bg-primary-600 font-semibold py-3 rounded-xl transition-colors"
+                  >
+                    Reset Settings
+                  </button>
+                </div>
+              </>
+            ) : resetModal === 'data-1' ? (
               <>
                 <AlertTriangle className="w-10 h-10 text-warning mb-3" />
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Reset App Data?</h3>
@@ -294,10 +309,10 @@ export default function SettingsDrawer({
                   This will permanently delete every fact you've learned, your entire test history, and your rank and points. This cannot be undone.
                 </p>
                 <div className="flex gap-3">
-                  <button onClick={() => setResetStep(0)} className="flex-1 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold py-3 rounded-xl transition-colors">
+                  <button onClick={() => setResetModal('none')} className="flex-1 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold py-3 rounded-xl transition-colors">
                     Cancel
                   </button>
-                  <button onClick={() => setResetStep(2)} className="flex-1 bg-danger text-white hover:opacity-90 font-semibold py-3 rounded-xl transition-colors">
+                  <button onClick={() => setResetModal('data-2')} className="flex-1 bg-danger text-white hover:opacity-90 font-semibold py-3 rounded-xl transition-colors">
                     Continue
                   </button>
                 </div>
@@ -310,11 +325,11 @@ export default function SettingsDrawer({
                   Last chance — all learned facts, test history, and your rank will be erased forever.
                 </p>
                 <div className="flex gap-3">
-                  <button onClick={() => setResetStep(0)} className="flex-1 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold py-3 rounded-xl transition-colors">
+                  <button onClick={() => setResetModal('none')} className="flex-1 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold py-3 rounded-xl transition-colors">
                     Cancel
                   </button>
                   <button
-                    onClick={() => { onResetAppData(); setResetStep(0); }}
+                    onClick={() => { onResetAppData(); setResetModal('none'); }}
                     className="flex-1 bg-danger text-white hover:opacity-90 font-semibold py-3 rounded-xl transition-colors"
                   >
                     Yes, Delete Everything
