@@ -14,17 +14,19 @@ const SUBTITLES = [
 ];
 
 interface GreetingCache {
-  hourKey: string;
+  intervalKey: string;
   name: string;
   showPrefix: boolean;
   subtitle: string;
 }
 
 const CACHE_KEY = 'mathmaster_greeting_cache';
+const REFRESH_MINUTES = 5;
 
-function currentHourKey(): string {
+function currentIntervalKey(): string {
   const d = new Date();
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${d.getHours()}`;
+  const bucket = Math.floor(d.getMinutes() / REFRESH_MINUTES);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${d.getHours()}-${bucket}`;
 }
 
 export interface Greeting {
@@ -43,7 +45,7 @@ export function getGreeting(): Greeting {
     : hour < 21 ? 'Good evening'
     : 'Good night';
 
-  const hourKey = currentHourKey();
+  const intervalKey = currentIntervalKey();
   let cache: GreetingCache | null = null;
   try {
     const raw = localStorage.getItem(CACHE_KEY);
@@ -52,14 +54,14 @@ export function getGreeting(): Greeting {
     cache = null;
   }
 
-  if (cache && cache.hourKey === hourKey) {
+  if (cache && cache.intervalKey === intervalKey) {
     return { timeOfDay, name: cache.name, showPrefix: cache.showPrefix, subtitle: cache.subtitle };
   }
 
   const name = NAMES[Math.floor(Math.random() * NAMES.length)];
   const showPrefix = Math.random() < 0.1;
   const subtitle = SUBTITLES[Math.floor(Math.random() * SUBTITLES.length)];
-  const next: GreetingCache = { hourKey, name, showPrefix, subtitle };
+  const next: GreetingCache = { intervalKey, name, showPrefix, subtitle };
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(next));
   } catch {

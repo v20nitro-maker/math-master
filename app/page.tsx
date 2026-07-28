@@ -19,7 +19,7 @@ import SettingsDrawer from '@/components/SettingsDrawer';
 import RankStone from '@/components/RankStone';
 import PerformanceGraph from '@/components/PerformanceGraph';
 import { REVIEW_SCHEDULE, TABLE_RANGE_OPTIONS } from '@/lib/constants';
-import { getItemStatus, calculateStreak, formatDate, daysSince } from '@/lib/utils';
+import { getItemStatus, calculateStreak, formatDate, formatDateTime, daysSince } from '@/lib/utils';
 import { SUBJECTS, getSubject } from '@/lib/subjects';
 import { AddersOp, ADDERS_OP_LABELS, ADDERS_OP_SYMBOLS } from '@/lib/adders';
 import { generateMixedQuestion, MixedPoolEntry } from '@/lib/mixedPractice';
@@ -35,6 +35,15 @@ type ActiveKind = 'quiz' | 'flashcard' | 'adders';
 
 const ADDERS_TEST_SUBJECT = 'adders';
 const MIXED_TEST_SUBJECT = 'mixed';
+
+const GRADE_STYLES: Record<string, string> = {
+  S: 'bg-fuchsia-500/15 text-fuchsia-500',
+  A: 'bg-orange-500/15 text-orange-500',
+  B: 'bg-violet-500/15 text-violet-500',
+  C: 'bg-blue-500/15 text-blue-500',
+  D: 'bg-emerald-500/15 text-emerald-500',
+  E: 'bg-slate-400/15 text-slate-400',
+};
 
 export default function MathMaster() {
   const {
@@ -459,6 +468,7 @@ export default function MathMaster() {
         settings={settings}
         updateSettings={updateSettings}
         onResetAll={() => { resetAll(); showToast('Data Reset', 'All progress has been cleared.'); }}
+        points={gamification.points}
       />
 
       <main className="max-w-lg mx-auto px-4 pt-4">
@@ -1166,34 +1176,47 @@ export default function MathMaster() {
           );
         })()}
 
-        {/* LOG (folder root) */}
+        {/* LOG (activity log of completed tests) */}
         {page === 'log' && (
           <div className="animate-fade-in">
-            <TopBar title="Learning Log" subtitle="Track your mastery, subject by subject" onMenu={() => setSettingsOpen(true)} />
-            {learnedCount === 0 ? (
+            <TopBar title="Activity Log" subtitle="Every test you've completed" onMenu={() => setSettingsOpen(true)} />
+            {gamification.history.length === 0 ? (
               <div className="text-center py-16 text-slate-400">
                 <FileText className="w-16 h-16 mx-auto mb-4 opacity-50" />
-                <div className="text-lg font-semibold text-slate-600 dark:text-slate-300">Nothing learned yet</div>
-                <div className="text-sm mt-2">Use "Add Learned" while practicing a topic to build your log!</div>
+                <div className="text-lg font-semibold text-slate-600 dark:text-slate-300">No tests yet</div>
+                <div className="text-sm mt-2">Complete a practice test to see it here.</div>
               </div>
             ) : (
-              <div className="space-y-3">
-                {subjectSummaries.filter(s => s.learned > 0).map(({ subject: s, items, learned, avgAccuracy }) => (
-                  <button
-                    key={s.id}
-                    onClick={() => openItemsFolder(s.id)}
-                    className="w-full flex justify-between items-center gap-3 p-4 rounded-2xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm hover:border-primary-500 transition-colors text-left"
-                  >
-                    <div>
-                      <div className="font-bold text-lg">{s.label}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">{learned}/{items.length} learned · {avgAccuracy}% accuracy</div>
+              <div className="space-y-2">
+                {[...gamification.history].reverse().map(record => {
+                  const label = record.subjectId === ADDERS_TEST_SUBJECT
+                    ? 'Quick Math Drill'
+                    : record.subjectId === MIXED_TEST_SUBJECT
+                    ? 'Comprehensive Review'
+                    : getSubject(record.subjectId).label;
+                  const gradeStyle = GRADE_STYLES[record.grade] || GRADE_STYLES.E;
+                  return (
+                    <div
+                      key={record.id}
+                      className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${gradeStyle}`}>
+                          {record.grade}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-sm truncate">{label}</div>
+                          <div className="text-xs text-slate-400">
+                            {formatDateTime(record.date)} · {record.correct}/{record.total} correct · {record.accuracy}%
+                          </div>
+                        </div>
+                      </div>
+                      <div className={`text-sm font-bold shrink-0 ${record.pointsEarned >= 0 ? 'text-success' : 'text-danger'}`}>
+                        {record.pointsEarned >= 0 ? '+' : ''}{record.pointsEarned}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge variant={learned === items.length ? 'green' : 'blue'}>{learned}/{items.length}</Badge>
-                      <ChevronRight className="w-4 h-4 text-slate-300" />
-                    </div>
-                  </button>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

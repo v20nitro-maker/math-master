@@ -2,6 +2,7 @@
 
 import { ReactNode } from 'react';
 import { AppSettings } from '@/types';
+import { RANK_TIERS, computeRank } from '@/lib/gamification';
 import {
   X, Volume2, VolumeX, Moon, Sun, Trash2, Clock,
   Zap, Shuffle, Eye, Type, MousePointer, Bell, AlarmClock,
@@ -13,6 +14,7 @@ interface SettingsDrawerProps {
   settings: AppSettings;
   updateSettings: (s: Partial<AppSettings>) => void;
   onResetAll: () => void;
+  points: number;
 }
 
 function ToggleRow({ icon, label, description, checked, onChange }: { icon?: ReactNode; label: string; description?: string; checked: boolean; onChange: () => void }) {
@@ -44,7 +46,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export default function SettingsDrawer({ open, onClose, settings, updateSettings, onResetAll }: SettingsDrawerProps) {
+export default function SettingsDrawer({ open, onClose, settings, updateSettings, onResetAll, points }: SettingsDrawerProps) {
+  const rankInfo = computeRank(points);
+  const highestRank = RANK_TIERS[RANK_TIERS.length - 1];
+  const pointsToHighest = Math.max(0, highestRank.min - points);
+
   return (
     <>
       <div
@@ -66,6 +72,47 @@ export default function SettingsDrawer({ open, onClose, settings, updateSettings
         </div>
 
         <div className="p-5 space-y-5">
+          <Section title="Rank Progress">
+            <p className="text-xs text-slate-400 mb-3">
+              {pointsToHighest > 0
+                ? `${pointsToHighest.toLocaleString()} pts to reach S rank (highest)`
+                : "You've reached the highest rank!"}
+            </p>
+            <div className="space-y-2">
+              {[...RANK_TIERS].reverse().map(tier => {
+                const achieved = points >= tier.min;
+                const isCurrent = tier.rank === rankInfo.rank;
+                const delta = tier.min - points;
+                return (
+                  <div
+                    key={tier.rank}
+                    className={`flex items-center justify-between p-3 rounded-xl border-2 ${
+                      isCurrent
+                        ? 'border-primary-500 bg-primary-500/10'
+                        : achieved
+                        ? 'border-success/30 bg-success/5'
+                        : 'border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className={`text-lg font-black w-6 text-center ${isCurrent ? 'text-primary-500' : achieved ? 'text-success' : 'text-slate-400'}`}>
+                        {tier.rank}
+                      </span>
+                      <span className="text-sm font-medium">{tier.min.toLocaleString()} pts</span>
+                    </div>
+                    {isCurrent ? (
+                      <span className="text-xs font-bold text-primary-500">You are here</span>
+                    ) : achieved ? (
+                      <span className="text-xs font-semibold text-success">Achieved</span>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-400">+{delta.toLocaleString()} to reach</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </Section>
+
           <Section title="Question Mode">
             <div className="flex items-center justify-between py-2">
               <div className="flex items-center gap-3">

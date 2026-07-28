@@ -44,7 +44,7 @@ export function computeTestPoints(correct: number, wrong: number, grade: Grade):
 
 export const OVERDUE_PENALTY = 20;
 
-interface RankTier {
+export interface RankTier {
   rank: Grade;
   min: number;
 }
@@ -53,7 +53,7 @@ interface RankTier {
  * Deliberately steep: E→D alone takes 500 points, and every rank above that
  * requires a bigger jump than the last (roughly 2.3-2.6x the previous gap).
  */
-const RANK_TIERS: RankTier[] = [
+export const RANK_TIERS: RankTier[] = [
   { rank: 'E', min: 0 },
   { rank: 'D', min: 500 },
   { rank: 'C', min: 1500 },
