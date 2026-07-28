@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#3b82f6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MathMaster">
+<title>MathMaster - Math Learning</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#f8fafc;--card:#fff;--text:#0f172a;--text2:#64748b;--accent:#3b82f6;--green:#22c55e;--red:#ef4444;--yellow:#eab308;--border:#e2e8f0;--shadow:0 1px 3px rgba(0,0,0,0.08)}
+.dark{--bg:#0f172a;--card:#1e293b;--text:#f1f5f9;--text2:#94a3b8;--border:#334155;--shadow:0 1px 3px rgba(0,0,0,0.3)}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100dvh;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+.container{max-width:480px;margin:0 auto;padding:16px;padding-bottom:100px}
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:var(--card);border-top:1px solid var(--border);display:flex;justify-content:space-around;padding:6px 0;z-index:100}
+.nav-btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;background:none;border:none;color:var(--text2);font-size:10px;cursor:pointer}
+.nav-btn.active{color:var(--accent)}
+.nav-btn svg{width:22px;height:22px}
+.page{display:none;animation:fadeIn .3s ease}
+.page.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.card{background:var(--card);border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:var(--shadow);border:1px solid var(--border)}
+.btn{background:var(--accent);color:white;border:none;border-radius:12px;padding:14px 24px;font-size:16px;font-weight:600;cursor:pointer;width:100%;margin-top:12px;-webkit-appearance:none}
+.btn:active{transform:scale(0.96)}
+.btn-secondary{background:var(--border);color:var(--text)}
+.btn-danger{background:var(--red)}
+.btn-success{background:var(--green)}
+.btn-sm{padding:8px 16px;font-size:14px;width:auto}
+.title{font-size:24px;font-weight:800;margin-bottom:4px}
+.subtitle{font-size:14px;color:var(--text2);margin-bottom:20px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}
+.table-btn{aspect-ratio:1;border-radius:12px;border:2px solid var(--border);background:var(--card);color:var(--text);font-size:18px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;-webkit-appearance:none}
+.table-btn.selected{border-color:var(--accent);background:var(--accent);color:white}
+.table-btn.completed{border-color:var(--green);background:rgba(34,197,94,0.1);color:var(--green)}
+.table-btn.overdue{border-color:var(--red);background:rgba(239,68,68,0.1);color:var(--red)}
+.table-btn.upcoming{border-color:var(--yellow);background:rgba(234,179,8,0.1);color:var(--yellow)}
+.stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:16px 0}
+.stat-card{background:var(--card);border-radius:12px;padding:16px;text-align:center;border:1px solid var(--border);box-shadow:var(--shadow)}
+.stat-value{font-size:28px;font-weight:800;color:var(--accent)}
+.stat-label{font-size:11px;color:var(--text2);margin-top:4px;text-transform:uppercase;letter-spacing:0.5px;font-weight:600}
+.question-card{text-align:center;padding:32px 16px}
+.question{font-size:44px;font-weight:800;margin:16px 0}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}
+.option-btn{padding:18px;border-radius:12px;border:2px solid var(--border);background:var(--card);font-size:22px;font-weight:700;cursor:pointer;color:var(--text);-webkit-appearance:none}
+.option-btn.correct{background:var(--green);border-color:var(--green);color:white}
+.option-btn.wrong{background:var(--red);border-color:var(--red);color:white}
+.option-btn:disabled{opacity:0.4}
+.timer-bar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin:12px 0}
+.timer-fill{height:100%;background:var(--accent);border-radius:3px;transition:width .1s linear}
+.timer-fill.warning{background:var(--yellow)}
+.timer-fill.danger{background:var(--red)}
+.input-field{width:100%;padding:16px;font-size:36px;text-align:center;border:2px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);font-weight:700;outline:none;-webkit-appearance:none}
+.input-field:focus{border-color:var(--accent)}
+.feedback{font-size:18px;font-weight:700;margin:12px 0;height:28px}
+.feedback.correct{color:var(--green)}
+.feedback.wrong{color:var(--red)}
+.settings-group{margin-bottom:24px}
+.settings-label{font-size:12px;font-weight:700;color:var(--text2);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.8px}
+.toggle-row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)}
+.toggle-row:last-child{border-bottom:none}
+.toggle-label{font-size:15px;font-weight:500}
+.toggle{position:relative;width:52px;height:28px;background:var(--border);border-radius:14px;cursor:pointer;flex-shrink:0}
+.toggle.active{background:var(--accent)}
+.toggle::after{content:'';position:absolute;top:2px;left:2px;width:24px;height:24px;background:white;border-radius:50%;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,0.15)}
+.toggle.active::after{transform:translateX(24px)}
+.range-container{display:flex;align-items:center;gap:12px;margin-top:8px}
+.range{flex:1;-webkit-appearance:none;height:6px;border-radius:3px;background:var(--border);outline:none}
+.range::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.15)}
+.range-value{min-width:50px;text-align:right;font-weight:700;color:var(--accent);font-size:14px}
+.badge{display:inline-block;padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px}
+.badge-green{background:var(--green);color:white}
+.badge-yellow{background:var(--yellow);color:#1a1a1a}
+.badge-red{background:var(--red);color:white}
+.badge-blue{background:var(--accent);color:white}
+.table-status-row{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:var(--card);border-radius:12px;margin-bottom:8px;border:1px solid var(--border);cursor:pointer;text-align:left;width:100%;-webkit-appearance:none}
+.table-status-info{display:flex;flex-direction:column;gap:2px}
+.table-status-number{font-size:18px;font-weight:700}
+.table-status-meta{font-size:12px;color:var(--text2)}
+.stage-indicator{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.stage-dot{width:10px;height:10px;border-radius:50%;background:var(--border)}
+.stage-dot.completed{background:var(--green)}
+.stage-dot.current{background:var(--accent);animation:pulse 2s infinite}
+.stage-dot.upcoming{background:var(--yellow)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(59,130,246,0.4)}50%{box-shadow:0 0 0 6px rgba(59,130,246,0)}}
+.empty-state{text-align:center;padding:48px 20px;color:var(--text2)}
+.empty-state svg{width:56px;height:56px;margin-bottom:16px;opacity:.4}
+.practice-controls{display:flex;gap:8px;margin-top:16px}
+.practice-controls .btn{flex:1;margin-top:0}
+.score-display{font-size:72px;font-weight:800;text-align:center;margin:16px 0}
+.score-display.good{color:var(--green)}
+.score-display.ok{color:var(--yellow)}
+.score-display.bad{color:var(--red)}
+.notification-toast{position:fixed;top:16px;left:50%;transform:translateX(-50%) translateY(-120px);background:var(--card);color:var(--text);padding:16px 20px;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,0.1);border:1px solid var(--border);z-index:300;transition:transform .4s;max-width:90%;width:380px}
+.notification-toast.show{transform:translateX(-50%) translateY(0)}
+.install-banner{position:fixed;top:0;left:0;right:0;background:var(--accent);color:white;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;z-index:400;transform:translateY(-100%);transition:transform .3s}
+.install-banner.show{transform:translateY(0)}
+.install-banner button{background:rgba(255,255,255,0.2);border:none;color:white;padding:8px 16px;border-radius:8px;cursor:pointer;font-weight:600;-webkit-appearance:none}
+.history-list{max-height:180px;overflow-y:auto}
+.history-item{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
+.history-item:last-child{border-bottom:none}
+.chart-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:12px}
+.chart-legend-item{display:flex;align-items:center;gap:6px}
+.chart-dot{width:10px;height:10px;border-radius:50%}
+.section-divider{border-top:1px solid var(--border);margin:20px 0}
+.review-schedule{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.schedule-pill{padding:5px 12px;border-radius:8px;font-size:11px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="install-banner" id="installBanner"><span style="font-weight:600;font-size:14px">Install MathMaster for offline use</span><button onclick="installPWA()">Install</button></div>
+<div class="notification-toast" id="notificationToast"><div id="toastTitle" style="font-weight:700;margin-bottom:3px;font-size:15px"></div><div id="toastMessage" style="font-size:13px;color:var(--text2)"></div></div>
+<div class="container">
+<div class="page active" id="pageDashboard">
+<div class="title">Dashboard</div>
+<div class="subtitle">Master your multiplication tables</div>
+<div class="stats-grid">
+<div class="stat-card"><div class="stat-value" id="totalLearned">0</div><div class="stat-label">Tables Learned</div></div>
+<div class="stat-card"><div class="stat-value" id="totalReviews">0</div><div class="stat-label">Reviews Due</div></div>
+<div class="stat-card"><div class="stat-value" id="totalAccuracy">0%</div><div class="stat-label">Overall Accuracy</div></div>
+<div class="stat-card"><div class="stat-value" id="streakDays">0</div><div class="stat-label">Day Streak</div></div>
+</div>
+<div class="card">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+<span style="font-weight:700;font-size:17px">Tables Overview</span>
+<span style="font-size:12px;color:var(--text2)">Tap to practice</span>
+</div>
+<div class="grid" id="dashboardGrid"></div>
+</div>
+<div class="card" id="dueReviewsCard" style="display:none">
+<div style="font-weight:700;font-size:17px;margin-bottom:12px">Due for Review</div>
+<div id="dueReviewsList"></div>
+</div>
+</div>
+
+<div class="page" id="pagePractice">
+<div class="title">Practice</div>
+<div class="subtitle">Select a table to start</div>
+<div class="card">
+<div style="font-weight:600;margin-bottom:12px">Choose Table (2-20)</div>
+<div class="grid" id="practiceGrid"></div>
+<div id="selectedTableInfo" style="display:none;margin-top:16px;border-top:1px solid var(--border);padding-top:16px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+<span style="font-weight:700;font-size:20px">Table <span id="selectedTableNum">-</span></span>
+<span id="selectedTableBadge" class="badge badge-blue">New</span>
+</div>
+<div class="practice-controls">
+<button class="btn" onclick="startPractice()">Start Practice</button>
+<button class="btn btn-secondary" onclick="showPage('pageCurve')" style="flex:0.6">View Curve</button>
+</div>
+</div>
+</div>
+</div>
+
+<div class="page" id="pageActivePractice">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+<div style="font-size:20px;font-weight:700">Table <span id="activeTableNum">-</span></div>
+<button class="btn btn-danger btn-sm" onclick="stopPractice()" style="width:auto;margin:0;padding:8px 16px;font-size:13px">Stop</button>
+</div>
+<div class="stats-grid" style="grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
+<div class="stat-card" style="padding:10px"><div class="stat-value" style="font-size:20px;color:var(--green)" id="statCorrect">0</div><div class="stat-label" style="font-size:9px">Correct</div></div>
+<div class="stat-card" style="padding:10px"><div class="stat-value" style="font-size:20px;color:var(--red)" id="statWrong">0</div><div class="stat-label" style="font-size:9px">Wrong</div></div>
+<div class="stat-card" style="padding:10px"><div class="stat-value" style="font-size:20px" id="statAccuracy">0%</div><div class="stat-label" style="font-size:9px">Accuracy</div></div>
+</div>
+<div class="card question-card">
+<div id="timerContainer" style="display:none">
+<div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+<div style="text-align:center;font-size:13px;color:var(--text2);margin-bottom:8px"><span id="timerText">30</span>s remaining</div>
+</div>
+<div class="question" id="questionText">7 x 8 = ?</div>
+<div id="optionsContainer" class="options">
+<button class="option-btn" onclick="selectOption(0)">54</button>
+<button class="option-btn" onclick="selectOption(1)">56</button>
+<button class="option-btn" onclick="selectOption(2)">63</button>
+<button class="option-btn" onclick="selectOption(3)">49</button>
+</div>
+<div id="inputContainer" style="display:none">
+<input type="number" inputmode="numeric" pattern="[0-9]*" class="input-field" id="answerInput" placeholder="?" onkeydown="if(event.key==='Enter')submitTypedAnswer()">
+<button class="btn" onclick="submitTypedAnswer()" style="margin-top:12px">Submit</button>
+</div>
+<div class="feedback" id="feedbackText"></div>
+<div style="font-size:13px;color:var(--text2);margin-top:8px">Question <span id="qNumber">1</span></div>
+</div>
+</div>
+
+<div class="page" id="pageResults">
+<div class="title">Practice Complete!</div>
+<div class="card" style="text-align:center;padding:32px 20px">
+<div class="score-display" id="finalScore">85%</div>
+<div style="font-size:18px;font-weight:700;margin-bottom:4px" id="scoreMessage">Great job!</div>
+<div style="color:var(--text2);margin-bottom:28px;font-size:14px" id="scoreDetail">17 correct, 3 wrong</div>
+<div class="stats-grid" style="grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:24px">
+<div class="stat-card" style="padding:14px"><div class="stat-value" style="font-size:24px;color:var(--green)" id="resultCorrect">0</div><div class="stat-label">Correct</div></div>
+<div class="stat-card" style="padding:14px"><div class="stat-value" style="font-size:24px;color:var(--red)" id="resultWrong">0</div><div class="stat-label">Wrong</div></div>
+<div class="stat-card" style="padding:14px"><div class="stat-value" style="font-size:24px" id="resultTotal">0</div><div class="stat-label">Total</div></div>
+<div class="stat-card" style="padding:14px"><div class="stat-value" style="font-size:24px;color:var(--yellow)" id="resultBest">0</div><div class="stat-label">Best Streak</div></div>
+</div>
+<div class="practice-controls">
+<button class="btn" onclick="startPractice()">Practice Again</button>
+<button class="btn btn-secondary" onclick="showPage('pageDashboard')">Dashboard</button>
+</div>
+</div>
+</div>
+
+<div class="page" id="pageLog">
+<div class="title">Learning Log</div>
+<div class="subtitle">Track your multiplication mastery</div>
+<div id="logContent"></div>
+</div>
+
+<div class="page" id="pageCurve">
+<div class="title">Forgetting Curve</div>
+<div class="subtitle">Ebbinghaus review schedule</div>
+<div id="curveContent"></div>
+</div>
+
+<div class="page" id="pageSettings">
+<div class="title">Settings</div>
+<div class="subtitle">Customize your experience</div>
+<div class="card">
+<div class="settings-group">
+<div class="settings-label">Question Mode</div>
+<div class="toggle-row">
+<span class="toggle-label" id="modeLabel">Multiple Choice</span>
+<div class="toggle active" id="toggleMode" onclick="toggleMode()"></div>
+</div>
+<p style="font-size:12px;color:var(--text2);margin-top:6px" id="modeDesc">Tap an option to answer instantly</p>
+</div>
+<div class="section-divider"></div>
+<div class="settings-group">
+<div class="settings-label">Timer</div>
+<div class="toggle-row">
+<span class="toggle-label">Enable Timer</span>
+<div class="toggle" id="toggleTimer" onclick="toggleTimer()"></div>
+</div>
+<div id="timerSettings" style="display:none;margin-top:14px">
+<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:600;margin-bottom:8px">
+<span>Time Limit</span>
+<span style="color:var(--accent)" id="timerValue">30</span><span style="color:var(--accent)">s</span>
+</div>
+<div class="range-container">
+<input type="range" class="range" id="timerRange" min="5" max="300" step="5" value="30" oninput="updateTimerValue(this.value)">
+</div>
+<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text2);margin-top:4px"><span>5s</span><span>300s</span></div>
+</div>
+</div>
+<div class="section-divider"></div>
+<div class="settings-group">
+<div class="settings-label">Auto Advance</div>
+<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:600;margin-bottom:8px">
+<span>Delay after answer</span>
+<span style="color:var(--accent)" id="delayValue">1.5</span><span style="color:var(--accent)">s</span>
+</div>
+<div class="range-container">
+<input type="range" class="range" id="delayRange" min="0.5" max="5" step="0.5" value="1.5" oninput="updateDelayValue(this.value)">
+</div>
+</div>
+<div class="section-divider"></div>
+<div class="settings-group">
+<div class="settings-label">Effects</div>
+<div class="toggle-row">
+<span class="toggle-label">Sound Effects</span>
+<div class="toggle" id="toggleSound" onclick="toggleSetting('sound')"></div>
+</div>
+<div class="toggle-row">
+<span class="toggle-label">Vibration</span>
+<div class="toggle" id="toggleVibrate" onclick="toggleSetting('vibrate')"></div>
+</div>
+</div>
+<div class="section-divider"></div>
+<div class="settings-group">
+<div class="settings-label">Display</div>
+<div class="toggle-row">
+<span class="toggle-label">Show Correct Answer</span>
+<div class="toggle active" id="toggleShowCorrect" onclick="toggleSetting('showCorrect')"></div>
+</div>
+<div class="toggle-row">
+<span class="toggle-label">Shuffle Questions</span>
+<div class="toggle" id="toggleShuffle" onclick="toggleSetting('shuffle')"></div>
+</div>
+<div class="toggle-row">
+<span class="toggle-label">Dark Mode</span>
+<div class="toggle" id="toggleDark" onclick="toggleDarkMode()"></div>
+</div>
+</div>
+<div class="section-divider"></div>
+<div class="settings-group">
+<div class="settings-label">Data</div>
+<button class="btn btn-danger" onclick="resetAllData()" style="margin-top:8px">Reset All Data</button>
+</div>
+</div>
+</div>
+</div>
+
+<nav class="nav">
+<button class="nav-btn active" onclick="showPage('pageDashboard')" data-page="pageDashboard">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+<span>Home</span>
+</button>
+<button class="nav-btn" onclick="showPage('pagePractice')" data-page="pagePractice">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+<span>Practice</span>
+</button>
+<button class="nav-btn" onclick="showPage('pageLog')" data-page="pageLog">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+<span>Log</span>
+</button>
+<button class="nav-btn" onclick="showPage('pageCurve')" data-page="pageCurve">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+<span>Curve</span>
+</button>
+<button class="nav-btn" onclick="showPage('pageSettings')" data-page="pageSettings">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.67 15 1.65 1.65 0 003 13.4V13a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.67V4.6a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+<span>Settings</span>
+</button>
+</nav>
+
+<script>
+var REVIEW_SCHEDULE = [0, 1, 3, 7, 14, 30, 60, 90];
+var TABLES = [];
+for (var i = 2; i <= 20; i++) TABLES.push(i);
+var STORAGE_KEY = 'mathmaster_state_v1';
+
+var state = {
+  tables: {},
+  settings: {
+    mode: 'multiple',
+    timer: false,
+    timerDuration: 30,
+    autoDelay: 1.5,
+    sound: false,
+    vibrate: false,
+    showCorrect: true,
+    shuffle: false,
+    darkMode: false
+  }
+};
+
+var practiceState = null;
+var selectedTable = null;
+var timerInterval = null;
+var autoAdvanceTimeout = null;
+var deferredInstall = null;
+
+function loadState() {
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      var parsed = JSON.parse(saved);
+      state.tables = parsed.tables || {};
+      if (parsed.settings) {
+        for (var key in parsed.settings) {
+          state.settings[key] = parsed.settings[key];
+        }
+      }
+    }
+  } catch(e) {}
+}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+}
+
+function getTable(num) {
+  if (!state.tables[num]) {
+    state.tables[num] = {
+      number: num,
+      learnedDate: null,
+      reviewHistory: [],
+      nextReview: null,
+      currentStage: -1,
+      correctAnswers: 0,
+      wrongAnswers: 0,
+      totalQuestions: 0,
+      accuracy: 0,
+      bestStreak: 0
+    };
+  }
+  return state.tables[num];
+}
+
+function requestNotificationPermission() {
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+}
+
+function showToast(title, message) {
+  var toast = document.getElementById('notificationToast');
+  document.getElementById('toastTitle').textContent = title;
+  document.getElementById('toastMessage').textContent = message;
+  toast.classList.add('show');
+  setTimeout(function() { toast.classList.remove('show'); }, 3500);
+}
+
+function checkDueReviews() {
+  var now = new Date();
+  for (var i = 0; i < TABLES.length; i++) {
+    var num = TABLES[i];
+    var t = getTable(num);
+    if (t.learnedDate && t.nextReview && new Date(t.nextReview) <= now && t.currentStage < REVIEW_SCHEDULE.length - 1) {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('Review Table ' + num, {
+          body: "You are entering Day " + REVIEW_SCHEDULE[t.currentStage + 1] + " of the forgetting curve.",
+          icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="20" fill="%233b82f6"/><text x="50" y="68" text-anchor="middle" font-size="55" fill="white" font-family="system-ui">x</text></svg>'
+        });
+      } else {
+        showToast('Review Due!', 'Table ' + num + ' - Day ' + REVIEW_SCHEDULE[t.currentStage + 1] + ' review');
+      }
+    }
+  }
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('data:text/javascript;base64,' + btoa("self.addEventListener('install',function(e){self.skipWaiting()});self.addEventListener('activate',function(e){e.waitUntil(clients.claim())});self.addEventListener('fetch',function(e){e.respondWith(fetch(e.request).catch(function(){return new Response('Offline')}))});")).catch(function(){});
+}
+
+window.addEventListener('beforeinstallprompt', function(e) {
+  e.preventDefault();
+  deferredInstall = e;
+  document.getElementById('installBanner').classList.add('show');
+});
+
+function installPWA() {
+  if (deferredInstall) {
+    deferredInstall.prompt();
+    deferredInstall.userChoice.then(function() {
+      document.getElementById('installBanner').classList.remove('show');
+    });
+  }
+}
+
+function showPage(pageId) {
+  var pages = document.querySelectorAll('.page');
+  for (var i = 0; i < pages.length; i++) pages[i].classList.remove('active');
+  document.getElementById(pageId).classList.add('active');
+  var btns = document.querySelectorAll('.nav-btn');
+  for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+  var btn = document.querySelector('[data-page="' + pageId + '"]');
+  if (btn) btn.classList.add('active');
+  window.scrollTo(0, 0);
+  if (pageId === 'pageDashboard') renderDashboard();
+  if (pageId === 'pagePractice') renderPracticeGrid();
+  if (pageId === 'pageLog') renderLog();
+  if (pageId === 'pageCurve') renderCurve();
+  if (pageId === 'pageSettings') renderSettings();
+}
+
+function getTableStatus(num) {
+  var t = getTable(num);
+  if (!t.learnedDate) return { status: 'new', label: 'New', className: '' };
+  var now = new Date();
+  var next = t.nextReview ? new Date(t.nextReview) : null;
+  if (!next) return { status: 'completed', label: 'Mastered', className: 'completed' };
+  var diff = Math.ceil((next - now) / (1000 * 60 * 60 * 24));
+  if (diff < 0) return { status: 'overdue', label: Math.abs(diff) + 'd overdue', className: 'overdue' };
+  if (diff === 0) return { status: 'due', label: 'Due today', className: 'overdue' };
+  if (diff <= 2) return { status: 'upcoming', label: 'In ' + diff + 'd', className: 'upcoming' };
+  return { status: 'ontrack', label: 'In ' + diff + 'd', className: 'completed' };
+}
+
+function calculateStreak() {
+  var streak = 0;
+  var today = new Date(); today.setHours(0,0,0,0);
+  for (var i = 0; i < 365; i++) {
+    var checkDate = new Date(today); checkDate.setDate(checkDate.getDate() - i);
+    var hasActivity = false;
+    for (var j = 0; j < TABLES.length; j++) {
+      var t = getTable(TABLES[j]);
+      if (!t.learnedDate) continue;
+      var ld = new Date(t.learnedDate); ld.setHours(0,0,0,0);
+      if (ld.getTime() === checkDate.getTime()) { hasActivity = true; break; }
+      for (var k = 0; k < t.reviewHistory.length; k++) {
+        var r = new Date(t.reviewHistory[k]); r.setHours(0,0,0,0);
+        if (r.getTime() === checkDate.getTime()) { hasActivity = true; break; }
+      }
+      if (hasActivity) break;
+    }
+    if (hasActivity) streak++; else if (i > 0) break;
+  }
+  return streak;
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '-';
+  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function daysSince(dateStr) {
+  return Math.floor((new Date() - new Date(dateStr)) / (1000 * 60 * 60 * 24));
+}
+
+function renderDashboard() {
+  var grid = document.getElementById('dashboardGrid');
+  var html = '';
+  for (var i = 0; i < TABLES.length; i++) {
+    var s = getTableStatus(TABLES[i]);
+    html += '<button class="table-btn ' + s.className + '" onclick="selectTableForPractice(' + TABLES[i] + ')">' + TABLES[i] + '</button>';
+  }
+  grid.innerHTML = html;
+
+  var learned = 0, due = 0, totalCorrect = 0, totalWrong = 0;
+  for (var i = 0; i < TABLES.length; i++) {
+    var t = getTable(TABLES[i]);
+    if (t.learnedDate) learned++;
+    var s = getTableStatus(TABLES[i]);
+    if (s.status === 'overdue' || s.status === 'due') due++;
+    totalCorrect += t.correctAnswers;
+    totalWrong += t.wrongAnswers;
+  }
+
+  document.getElementById('totalLearned').textContent = learned;
+  document.getElementById('totalReviews').textContent = due;
+  document.getElementById('totalAccuracy').textContent = (totalCorrect + totalWrong > 0 ? Math.round(totalCorrect / (totalCorrect + totalWrong) * 100) : 0) + '%';
+  document.getElementById('streakDays').textContent = calculateStreak();
+
+  var dueCard = document.getElementById('dueReviewsCard');
+  var dueList = document.getElementById('dueReviewsList');
+  var dueTables = [];
+  for (var i = 0; i < TABLES.length; i++) {
+    var s = getTableStatus(TABLES[i]);
+    if (s.status === 'overdue' || s.status === 'due') dueTables.push(TABLES[i]);
+  }
+
+  if (dueTables.length > 0) {
+    dueCard.style.display = 'block';
+    var listHtml = '';
+    for (var i = 0; i < dueTables.length; i++) {
+      var num = dueTables[i];
+      var t = getTable(num);
+      var s = getTableStatus(num);
+      listHtml += '<button class="table-status-row" onclick="selectTableForPractice(' + num + ');showPage(\'pagePractice\')">' +
+        '<div class="table-status-info"><span class="table-status-number">Table ' + num + '</span>' +
+        '<span class="table-status-meta">Stage: Day ' + (REVIEW_SCHEDULE[t.currentStage] || 0) + ' - ' + s.label + '</span></div>' +
+        '<span class="badge ' + (s.status === 'overdue' ? 'badge-red' : 'badge-yellow') + '">' + (s.status === 'overdue' ? 'Overdue' : 'Due') + '</span></button>';
+    }
+    dueList.innerHTML = listHtml;
+  } else {
+    dueCard.style.display = 'none';
+  }
+}
+
+function renderPracticeGrid() {
+  var grid = document.getElementById('practiceGrid');
+  var html = '';
+  for (var i = 0; i < TABLES.length; i++) {
+    var s = getTableStatus(TABLES[i]);
+    var isSelected = selectedTable === TABLES[i] ? 'selected' : '';
+    html += '<button class="table-btn ' + s.className + ' ' + isSelected + '" onclick="selectTable(' + TABLES[i] + ')">' + TABLES[i] + '</button>';
+  }
+  grid.innerHTML = html;
+}
+
+function selectTable(num) {
+  selectedTable = num;
+  renderPracticeGrid();
+  document.getElementById('selectedTableInfo').style.display = 'block';
+  document.getElementById('selectedTableNum').textContent = num;
+  var t = getTable(num);
+  var badge = document.getElementById('selectedTableBadge');
+  if (!t.learnedDate) { badge.textContent = 'New'; badge.className = 'badge badge-blue'; }
+  else if (t.currentStage >= REVIEW_SCHEDULE.length - 1) { badge.textContent = 'Mastered'; badge.className = 'badge badge-green'; }
+  else { badge.textContent = 'Stage ' + (t.currentStage + 1) + '/' + REVIEW_SCHEDULE.length; badge.className = 'badge badge-yellow'; }
+}
+
+function selectTableForPractice(num) {
+  selectTable(num);
+  showPage('pagePractice');
+}
+
+function generateQuestion(tableNum) {
+  var multiplier = Math.floor(Math.random() * 19) + 2;
+  var answer = tableNum * multiplier;
+  return { tableNum: tableNum, multiplier: multiplier, answer: answer, text: tableNum + ' x ' + multiplier };
+}
+
+function generateDistractors(correct, tableNum, multiplier) {
+  var dists = [];
+  var add = function(v) { if (dists.indexOf(v) === -1 && v !== correct && v > 0 && v < 1000) dists.push(v); };
+  add(tableNum * (multiplier + 1));
+  add(tableNum * (multiplier - 1));
+  add((tableNum + 1) * multiplier);
+  add((tableNum - 1) * multiplier);
+  add(correct + tableNum);
+  add(correct - tableNum);
+  add(correct + 10);
+  add(correct - 10);
+  var reversed = parseInt(String(correct).split('').reverse().join(''));
+  if (!isNaN(reversed)) add(reversed);
+  add(correct + 1);
+  add(correct - 1);
+  dists.sort(function() { return Math.random() - 0.5; });
+  return dists.slice(0, 3);
+}
+
+function startPractice() {
+  if (!selectedTable) return;
+  var t = getTable(selectedTable);
+  if (!t.learnedDate) {
+    t.learnedDate = new Date().toISOString();
+    t.currentStage = 0;
+    var next = new Date(); next.setDate(next.getDate() + REVIEW_SCHEDULE[1]);
+    t.nextReview = next.toISOString();
+    saveState();
+    showToast('Table Learned!', 'Table ' + selectedTable + ' added to your learning log.');
+  }
+
+  practiceState = {
+    tableNum: selectedTable,
+    correct: 0,
+    wrong: 0,
+    total: 0,
+    streak: 0,
+    bestStreak: 0,
+    currentQuestion: null,
+    answered: false,
+    currentOptions: [],
+    correctIndex: -1
+  };
+
+  showPage('pageActivePractice');
+  document.getElementById('activeTableNum').textContent = selectedTable;
+  nextQuestion();
+}
+
+function nextQuestion() {
+  clearTimers();
+  var p = practiceState;
+  p.total++;
+  p.currentQuestion = generateQuestion(p.tableNum);
+  p.answered = false;
+
+  document.getElementById('questionText').textContent = p.currentQuestion.text + ' = ?';
+  document.getElementById('qNumber').textContent = p.total;
+  document.getElementById('feedbackText').textContent = '';
+  document.getElementById('feedbackText').className = 'feedback';
+  updateStats();
+
+  if (state.settings.mode === 'multiple') {
+    document.getElementById('optionsContainer').style.display = 'grid';
+    document.getElementById('inputContainer').style.display = 'none';
+
+    var correct = p.currentQuestion.answer;
+    var distractors = generateDistractors(correct, p.tableNum, p.currentQuestion.multiplier);
+    var options = [correct].concat(distractors);
+    var shuffled = options.sort(function() { return Math.random() - 0.5; });
+    p.currentOptions = shuffled;
+    p.correctIndex = shuffled.indexOf(correct);
+
+    var btns = document.querySelectorAll('.option-btn');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].textContent = shuffled[i];
+      btns[i].className = 'option-btn';
+      btns[i].disabled = false;
+    }
+  } else {
+    document.getElementById('optionsContainer').style.display = 'none';
+    document.getElementById('inputContainer').style.display = 'block';
+    var input = document.getElementById('answerInput');
+    input.value = '';
+    setTimeout(function() { input.focus(); }, 100);
+  }
+
+  if (state.settings.timer) startTimer();
+  else document.getElementById('timerContainer').style.display = 'none';
+}
+
+function startTimer() {
+  var container = document.getElementById('timerContainer');
+  var fill = document.getElementById('timerFill');
+  var text = document.getElementById('timerText');
+  container.style.display = 'block';
+
+  var remaining = state.settings.timerDuration;
+  var total = remaining;
+  text.textContent = remaining;
+  fill.style.width = '100%';
+  fill.className = 'timer-fill';
+
+  clearInterval(timerInterval);
+  timerInterval = setInterval(function() {
+    remaining--;
+    text.textContent = remaining;
+    var pct = (remaining / total) * 100;
+    fill.style.width = pct + '%';
+    if (pct < 30) fill.className = 'timer-fill danger';
+    else if (pct < 60) fill.className = 'timer-fill warning';
+    if (remaining <= 0) {
+      clearInterval(timerInterval);
+      handleTimeout();
+    }
+  }, 1000);
+}
+
+function handleTimeout() {
+  var p = practiceState;
+  if (p.answered) return;
+  p.answered = true;
+  p.wrong++;
+  p.streak = 0;
+
+  document.getElementById('feedbackText').textContent = "Time's up! Answer: " + p.currentQuestion.answer;
+  document.getElementById('feedbackText').className = 'feedback wrong';
+
+  if (state.settings.mode === 'multiple') {
+    var btns = document.querySelectorAll('.option-btn');
+    btns[p.correctIndex].classList.add('correct');
+    for (var i = 0; i < btns.length; i++) btns[i].disabled = true;
+  }
+
+  playSound(false);
+  saveAnswer(false);
+  autoAdvanceTimeout = setTimeout(nextQuestion, state.settings.autoDelay * 1000);
+}
+
+function selectOption(idx) {
+  var p = practiceState;
+  if (p.answered) return;
+  clearTimers();
+
+  var btns = document.querySelectorAll('.option-btn');
+  var selected = p.currentOptions[idx];
+  var correct = p.currentQuestion.answer;
+
+  for (var i = 0; i < btns.length; i++) btns[i].disabled = true;
+
+  if (selected === correct) {
+    p.correct++; p.streak++;
+    if (p.streak > p.bestStreak) p.bestStreak = p.streak;
+    btns[idx].classList.add('correct');
+    document.getElementById('feedbackText').textContent = 'Correct!';
+    document.getElementById('feedbackText').className = 'feedback correct';
+    playSound(true);
+    saveAnswer(true);
+  } else {
+    p.wrong++; p.streak = 0;
+    btns[idx].classList.add('wrong');
+    btns[p.correctIndex].classList.add('correct');
+    var msg = state.settings.showCorrect ? 'Wrong! Answer: ' + correct : 'Wrong!';
+    document.getElementById('feedbackText').textContent = msg;
+    document.getElementById('feedbackText').className = 'feedback wrong';
+    playSound(false);
+    saveAnswer(false);
+  }
+
+  updateStats();
+  autoAdvanceTimeout = setTimeout(nextQuestion, state.settings.autoDelay * 1000);
+}
+
+function submitTypedAnswer() {
+  var p = practiceState;
+  if (p.answered) return;
+
+  var input = document.getElementById('answerInput');
+  var val = parseInt(input.value);
+  if (isNaN(val)) return;
+
+  clearTimers();
+  p.answered = true;
+
+  var correct = p.currentQuestion.answer;
+
+  if (val === correct) {
+    p.correct++; p.streak++;
+    if (p.streak > p.bestStreak) p.bestStreak = p.streak;
+    document.getElementById('feedbackText').textContent = 'Correct!';
+    document.getElementById('feedbackText').className = 'feedback correct';
+    playSound(true);
+    saveAnswer(true);
+  } else {
+    p.wrong++; p.streak = 0;
+    var msg = state.settings.showCorrect ? 'Wrong! Answer: ' + correct : 'Wrong!';
+    document.getElementById('feedbackText').textContent = msg;
+    document.getElementById('feedbackText').className = 'feedback wrong';
+    playSound(false);
+    saveAnswer(false);
+  }
+
+  updateStats();
+  autoAdvanceTimeout = setTimeout(nextQuestion, state.settings.autoDelay * 1000);
+}
+
+function saveAnswer(isCorrect) {
+  var p = practiceState;
+  var t = getTable(p.tableNum);
+  t.totalQuestions++;
+  if (isCorrect) t.correctAnswers++;
+  else t.wrongAnswers++;
+  t.accuracy = Math.round(t.correctAnswers / t.totalQuestions * 100);
+  if (p.bestStreak > t.bestStreak) t.bestStreak = p.bestStreak;
+  saveState();
+}
+
+function updateStats() {
+  var p = practiceState;
+  document.getElementById('statCorrect').textContent = p.correct;
+  document.getElementById('statWrong').textContent = p.wrong;
+  document.getElementById('statAccuracy').textContent = (p.total > 0 ? Math.round(p.correct / p.total * 100) : 0) + '%';
+}
+
+function stopPractice() {
+  clearTimers();
+  if (practiceState && practiceState.total > 0) {
+    showResults();
+  } else {
+    showPage('pagePractice');
+  }
+}
+
+function showResults() {
+  var p = practiceState;
+  var acc = p.total > 0 ? Math.round(p.correct / p.total * 100) : 0;
+
+  var scoreEl = document.getElementById('finalScore');
+  scoreEl.textContent = acc + '%';
+  scoreEl.className = 'score-display ' + (acc >= 80 ? 'good' : acc >= 50 ? 'ok' : 'bad');
+
+  document.getElementById('scoreMessage').textContent = acc >= 90 ? 'Outstanding!' : acc >= 80 ? 'Great job!' : acc >= 60 ? 'Good effort!' : 'Keep practicing!';
+  document.getElementById('scoreDetail').textContent = p.correct + ' correct, ' + p.wrong + ' wrong out of ' + p.total;
+  document.getElementById('resultCorrect').textContent = p.correct;
+  document.getElementById('resultWrong').textContent = p.wrong;
+  document.getElementById('resultTotal').textContent = p.total;
+  document.getElementById('resultBest').textContent = p.bestStreak;
+
+  showPage('pageResults');
+}
+
+function clearTimers() {
+  if (timerInterval) clearInterval(timerInterval);
+  if (autoAdvanceTimeout) clearTimeout(autoAdvanceTimeout);
+  timerInterval = null;
+  autoAdvanceTimeout = null;
+}
+
+function playSound(isCorrect) {
+  if (!state.settings.sound) return;
+  try {
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = isCorrect ? 880 : 220;
+    gain.gain.value = 0.1;
+    osc.start();
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+    osc.stop(ctx.currentTime + 0.3);
+  } catch(e) {}
+
+  if (state.settings.vibrate && navigator.vibrate) {
+    navigator.vibrate(isCorrect ? [50] : [100, 50, 100]);
+  }
+}
+
+function renderLog() {
+  var content = document.getElementById('logContent');
+  var learned = [];
+  for (var i = 0; i < TABLES.length; i++) {
+    if (getTable(TABLES[i]).learnedDate) learned.push(TABLES[i]);
+  }
+
+  if (learned.length === 0) {
+    content.innerHTML = '<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg><div style="font-size:16px;font-weight:600;margin-top:8px">No tables learned yet</div><div style="font-size:13px;margin-top:4px">Start practicing to build your log!</div></div>';
+    return;
+  }
+
+  var html = '';
+  for (var i = 0; i < learned.length; i++) {
+    var num = learned[i];
+    var t = getTable(num);
+    var s = getTableStatus(num);
+
+    var historyHtml = '';
+    if (t.reviewHistory.length > 0) {
+      historyHtml = '<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px">' +
+        '<div style="font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">Review History</div>' +
+        '<div class="history-list">';
+      for (var j = 0; j < t.reviewHistory.length; j++) {
+        historyHtml += '<div class="history-item"><span>Review ' + (j + 1) + '</span><span>' + formatDate(t.reviewHistory[j]) + '</span></div>';
+      }
+      historyHtml += '</div></div>';
+    }
+
+    var stageDots = '';
+    for (var j = 0; j < REVIEW_SCHEDULE.length; j++) {
+      var cls = 'stage-dot';
+      if (j < t.currentStage) cls += ' completed';
+      else if (j === t.currentStage) cls += ' current';
+      else if (j === t.currentStage + 1) cls += ' upcoming';
+      stageDots += '<div class="' + cls + '" title="Day ' + REVIEW_SCHEDULE[j] + '"></div>';
+    }
+
+    html += '<div class="card">' +
+      '<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:14px">' +
+      '<div><div style="font-size:20px;font-weight:800">Table ' + num + '</div>' +
+      '<div style="font-size:12px;color:var(--text2);margin-top:2px">Started: ' + formatDate(t.learnedDate) + '</div></div>' +
+      '<span class="badge ' + (s.className === 'completed' ? 'badge-green' : s.className === 'overdue' ? 'badge-red' : s.className === 'upcoming' ? 'badge-yellow' : 'badge-blue') + '">' + s.label + '</span></div>' +
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' +
+      '<div class="stat-card" style="padding:10px"><div class="stat-value" style="font-size:18px">' + t.accuracy + '%</div><div class="stat-label" style="font-size:9px">Accuracy</div></div>' +
+      '<div class="stat-card" style="padding:10px"><div class="stat-value" style="font-size:18px;color:var(--green)">' + t.correctAnswers + '</div><div class="stat-label" style="font-size:9px">Correct</div></div>' +
+      '<div class="stat-card" style="padding:10px"><div class="stat-value" style="font-size:18px;color:var(--yellow)">' + t.bestStreak + '</div><div class="stat-label" style="font-size:9px">Best Streak</div></div></div>' +
+      '<div class="stage-indicator">' + stageDots + '</div>' +
+      '<div style="font-size:12px;color:var(--text2);margin-top:8px">Stage ' + (t.currentStage + 1) + '/' + REVIEW_SCHEDULE.length + ' - Day ' + (REVIEW_SCHEDULE[t.currentStage] || 0) + '</div>' +
+      historyHtml +
+      '<div class="practice-controls" style="margin-top:14px">' +
+      '<button class="btn btn-sm" onclick="selectTable(' + num + ');startPractice()">Practice</button>' +
+      '<button class="btn btn-success btn-sm" onclick="markReviewed(' + num + ')"' + (t.currentStage >= REVIEW_SCHEDULE.length - 1 ? ' disabled style="opacity:0.4"' : '') + '>Mark Reviewed</button></div></div>';
+  }
+  content.innerHTML = html;
+}
+
+function markReviewed(num) {
+  var t = getTable(num);
+  if (t.currentStage < REVIEW_SCHEDULE.length - 1) {
+    t.reviewHistory.push(new Date().toISOString());
+    t.currentStage++;
+    var nextDay = REVIEW_SCHEDULE[t.currentStage + 1];
+    if (nextDay !== undefined) {
+      var next = new Date(); next.setDate(next.getDate() + nextDay);
+      t.nextReview = next.toISOString();
+    } else {
+      t.nextReview = null;
+    }
+    saveState();
+    showToast('Review Complete!', 'Table ' + num + ' advanced to Day ' + REVIEW_SCHEDULE[t.currentStage]);
+    renderLog();
+    renderDashboard();
+  }
+}
+
+function renderCurve() {
+  var content = document.getElementById('curveContent');
+  var learned = [];
+  for (var i = 0; i < TABLES.length; i++) {
+    if (getTable(TABLES[i]).learnedDate) learned.push(TABLES[i]);
+  }
+
+  if (learned.length === 0) {
+    content.innerHTML = '<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 20V10M12 20V4M6 20v-6"/></svg><div style="font-size:16px;font-weight:600;margin-top:8px">No data to visualize</div><div style="font-size:13px;margin-top:4px">Learn some tables first!</div></div>';
+    return;
+  }
+
+  var html = '';
+  for (var i = 0; i < learned.length; i++) {
+    var num = learned[i];
+    var t = getTable(num);
+    var ds = t.learnedDate ? daysSince(t.learnedDate) : 0;
+    var nextDay = t.nextReview ? Math.floor((new Date(t.nextReview).getTime() - new Date(t.learnedDate).getTime()) / (1000 * 60 * 60 * 24)) : null;
+
+    var W = 400, H = 180, P = 30, maxDay = 100;
+    var pathD = '';
+    for (var d = 0; d <= maxDay; d += 2) {
+      var retention = Math.max(5, 100 * Math.pow(0.85, d / 7));
+      var x = P + (d / maxDay) * (W - 2 * P);
+      var y = H - P - (retention / 100) * (H - 2 * P);
+      pathD += (d === 0 ? 'M' : 'L') + x + ',' + y;
+    }
+
+    var currentRetention = Math.max(5, 100 * Math.pow(0.85, ds / 7));
+    var cx = P + (Math.min(ds, maxDay) / maxDay) * (W - 2 * P);
+    var cy = H - P - (currentRetention / 100) * (H - 2 * P);
+
+    var reviewDots = '';
+    for (var j = 0; j < t.reviewHistory.length; j++) {
+      var d = Math.floor((new Date(t.reviewHistory[j]) - new Date(t.learnedDate)) / (1000 * 60 * 60 * 24));
+      var ret = Math.max(5, 100 * Math.pow(0.85, d / 7));
+      var rx = P + (Math.min(d, maxDay) / maxDay) * (W - 2 * P);
+      var ry = H - P - (ret / 100) * (H - 2 * P);
+      reviewDots += '<circle cx="' + rx + '" cy="' + ry + '" r="4" fill="var(--green)" stroke="white" stroke-width="1.5"/>';
+    }
+
+    var nextLine = '';
+    if (nextDay !== null) {
+      var nx = P + (Math.min(nextDay, maxDay) / maxDay) * (W - 2 * P);
+      nextLine = '<line x1="' + nx + '" y1="' + P + '" x2="' + nx + '" y2="' + (H - P) + '" stroke="var(--yellow)" stroke-width="1" stroke-dasharray="4,4"/>';
+    }
+
+    var schedulePills = '';
+    for (var j = 0; j < REVIEW_SCHEDULE.length; j++) {
+      var bg = 'var(--border)'; var color = 'var(--text2)';
+      if (j < t.currentStage) { bg = 'var(--green)'; color = 'white'; }
+      else if (j === t.currentStage) { bg = 'var(--accent)'; color = 'white'; }
+      else if (j === t.currentStage + 1) { bg = 'var(--yellow)'; color = '#1a1a1a'; }
+      schedulePills += '<div class="schedule-pill" style="background:' + bg + ';color:' + color + '">Day ' + REVIEW_SCHEDULE[j] + '</div>';
+    }
+
+    html += '<div class="card">' +
+      '<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:14px">' +
+      '<div><div style="font-size:20px;font-weight:800">Table ' + num + '</div>' +
+      '<div style="font-size:12px;color:var(--text2);margin-top:2px">Day ' + ds + ' since learning</div></div>' +
+      '<span class="badge ' + (t.currentStage >= REVIEW_SCHEDULE.length - 1 ? 'badge-green' : 'badge-blue') + '">' + (t.currentStage >= REVIEW_SCHEDULE.length - 1 ? 'Mastered' : 'Stage ' + (t.currentStage + 1)) + '</span></div>' +
+      '<div style="background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--border);margin:12px 0">' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' +
+      '<line x1="' + P + '" y1="' + (H - P) + '" x2="' + (W - P) + '" y2="' + (H - P) + '" stroke="var(--border)" stroke-width="1"/>' +
+      '<line x1="' + P + '" y1="' + P + '" x2="' + P + '" y2="' + (H - P) + '" stroke="var(--border)" stroke-width="1"/>' +
+      '<path d="' + pathD + '" fill="none" stroke="var(--accent)" stroke-width="2" opacity="0.7"/>' +
+      reviewDots +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="5" fill="var(--accent)" stroke="white" stroke-width="2"/>' +
+      nextLine +
+      '<text x="' + P + '" y="' + (H - 8) + '" font-size="9" fill="var(--text2)">0d</text>' +
+      '<text x="' + (W - P - 25) + '" y="' + (H - 8) + '" font-size="9" fill="var(--text2)">100d</text>' +
+      '<text x="8" y="' + (P + 4) + '" font-size="9" fill="var(--text2)">100%</text>' +
+      '<text x="8" y="' + (H - P + 4) + '" font-size="9" fill="var(--text2)">0%</text>' +
+      '</svg></div>' +
+      '<div class="chart-legend">' +
+      '<div class="chart-legend-item"><div class="chart-dot" style="background:var(--green)"></div><span>Completed (' + t.reviewHistory.length + ')</span></div>' +
+      '<div class="chart-legend-item"><div class="chart-dot" style="background:var(--accent)"></div><span>Current</span></div>' +
+      (nextDay !== null ? '<div class="chart-legend-item"><div class="chart-dot" style="background:var(--yellow)"></div><span>Next: Day ' + nextDay + '</span></div>' : '') +
+      '</div>' +
+      '<div style="margin-top:14px">' +
+      '<div style="font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px">Review Schedule</div>' +
+      '<div class="review-schedule">' + schedulePills + '</div></div></div>';
+  }
+  content.innerHTML = html;
+}
+
+function renderSettings() {
+  document.getElementById('toggleMode').className = 'toggle ' + (state.settings.mode === 'multiple' ? 'active' : '');
+  document.getElementById('modeLabel').textContent = state.settings.mode === 'multiple' ? 'Multiple Choice' : 'Type Answer';
+  document.getElementById('modeDesc').textContent = state.settings.mode === 'multiple' ? 'Tap an option to answer instantly' : 'Type your answer and press Enter';
+  document.getElementById('toggleTimer').className = 'toggle ' + (state.settings.timer ? 'active' : '');
+  document.getElementById('timerSettings').style.display = state.settings.timer ? 'block' : 'none';
+  document.getElementById('timerRange').value = state.settings.timerDuration;
+  document.getElementById('timerValue').textContent = state.settings.timerDuration;
+  document.getElementById('delayRange').value = state.settings.autoDelay;
+  document.getElementById('delayValue').textContent = state.settings.autoDelay;
+  document.getElementById('toggleSound').className = 'toggle ' + (state.settings.sound ? 'active' : '');
+  document.getElementById('toggleVibrate').className = 'toggle ' + (state.settings.vibrate ? 'active' : '');
+  document.getElementById('toggleShowCorrect').className = 'toggle ' + (state.settings.showCorrect ? 'active' : '');
+  document.getElementById('toggleShuffle').className = 'toggle ' + (state.settings.shuffle ? 'active' : '');
+  document.getElementById('toggleDark').className = 'toggle ' + (state.settings.darkMode ? 'active' : '');
+}
+
+function toggleMode() {
+  state.settings.mode = state.settings.mode === 'multiple' ? 'input' : 'multiple';
+  saveState();
+  renderSettings();
+}
+
+function toggleTimer() {
+  state.settings.timer = !state.settings.timer;
+  saveState();
+  renderSettings();
+}
+
+function updateTimerValue(v) {
+  state.settings.timerDuration = parseInt(v);
+  document.getElementById('timerValue').textContent = v;
+  saveState();
+}
+
+function updateDelayValue(v) {
+  state.settings.autoDelay = parseFloat(v);
+  document.getElementById('delayValue').textContent = v;
+  saveState();
+}
+
+function toggleSetting(key) {
+  state.settings[key] = !state.settings[key];
+  saveState();
+  renderSettings();
+  if (key === 'darkMode') applyDarkMode();
+}
+
+function toggleDarkMode() {
+  state.settings.darkMode = !state.settings.darkMode;
+  saveState();
+  renderSettings();
+  applyDarkMode();
+}
+
+function applyDarkMode() {
+  if (state.settings.darkMode) document.body.classList.add('dark');
+  else document.body.classList.remove('dark');
+}
+
+function resetAllData() {
+  if (confirm('Are you sure? This will erase all your progress permanently.')) {
+    state.tables = {};
+    saveState();
+    showToast('Data Reset', 'All progress has been cleared.');
+    renderDashboard();
+  }
+}
+
+loadState();
+applyDarkMode();
+requestNotificationPermission();
+renderDashboard();
+showPage('pageDashboard');
+setInterval(checkDueReviews, 60000);
+</script>
+</body>
+</html>
