@@ -6,7 +6,10 @@ export const metadata: Metadata = {
   description: 'Master multiplication tables with spaced repetition and forgetting curve tracking',
   manifest: '/manifest.json',
   icons: {
-    icon: '/icon-192.png',
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
     apple: '/icon-192.png',
   },
   appleWebApp: {
@@ -31,9 +34,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <link rel="apple-touch-icon" href="/icon-192.png" />
-      </head>
       <body className="antialiased bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
         {children}
       </body>
