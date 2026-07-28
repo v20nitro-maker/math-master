@@ -11,7 +11,16 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
   const [timerPct, setTimerPct] = useState(100);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const questionStartRef = useRef<number>(0);
+  const questionStartRef = useRef(0);
+  const remainingRef = useRef(0);
+  const totalRef = useRef(0);
+  const pauseStartRef = useRef<number | null>(null);
+  const pausedMsRef = useRef(0);
+  const stateRef = useRef<AddersState | null>(null);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -28,19 +37,22 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
       total: current.total + 1,
       currentQuestion: { prompt: q.prompt, answer: q.answer, options: q.options, correctIndex: q.correctIndex },
       answered: false,
+      paused: false,
     };
     setState(next);
     setFeedback({ text: '', type: '' });
     setTimerPct(100);
     questionStartRef.current = Date.now();
+    pausedMsRef.current = 0;
 
-    let remaining = settings.addersInterval;
-    const total = remaining;
+    remainingRef.current = settings.addersInterval * 10;
+    totalRef.current = settings.addersInterval * 10;
     timerRef.current = setInterval(() => {
-      remaining -= 0.1;
-      setTimerPct(Math.max(0, (remaining / total) * 100));
-      if (remaining <= 0) {
+      remainingRef.current -= 1;
+      setTimerPct(Math.max(0, (remainingRef.current / totalRef.current) * 100));
+      if (remainingRef.current <= 0) {
         clearInterval(timerRef.current!);
+        timerRef.current = null;
         handleTimeout(next);
       }
     }, 100);
@@ -51,7 +63,8 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
     setState(prev => {
       const p = prev || current;
       if (p.answered) return p;
-      const next = { ...p, answered: true, wrong: p.wrong + 1, streak: 0, responseTimes: [...p.responseTimes, Date.now() - questionStartRef.current] };
+      const responseMs = Date.now() - questionStartRef.current - pausedMsRef.current;
+      const next = { ...p, answered: true, wrong: p.wrong + 1, streak: 0, responseTimes: [...p.responseTimes, responseMs] };
       setFeedback({ text: `Time's up! Answer: ${p.currentQuestion?.answer}`, type: 'wrong' });
       playSound(false, settings.sound);
       vibrate([100, 50, 100], settings.vibrate);
@@ -65,18 +78,53 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
     clearTimers();
     const p: AddersState = {
       correct: 0, wrong: 0, total: 0, streak: 0, bestStreak: 0,
-      currentQuestion: null, answered: false, responseTimes: [],
+      currentQuestion: null, answered: false, paused: false, responseTimes: [],
     };
     setState(p);
     setFeedback({ text: '', type: '' });
     loadNextQuestion(p);
   }, [clearTimers, loadNextQuestion]);
 
+  const pause = useCallback(() => {
+    setState(prev => {
+      if (!prev || prev.paused || prev.answered || !prev.currentQuestion) return prev;
+      return { ...prev, paused: true };
+    });
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    pauseStartRef.current = Date.now();
+  }, []);
+
+  const resume = useCallback(() => {
+    setState(prev => {
+      if (!prev || !prev.paused) return prev;
+      return { ...prev, paused: false };
+    });
+    if (pauseStartRef.current !== null) {
+      pausedMsRef.current += Date.now() - pauseStartRef.current;
+      pauseStartRef.current = null;
+    }
+    if (remainingRef.current > 0) {
+      timerRef.current = setInterval(() => {
+        remainingRef.current -= 1;
+        setTimerPct(Math.max(0, (remainingRef.current / totalRef.current) * 100));
+        if (remainingRef.current <= 0) {
+          clearInterval(timerRef.current!);
+          timerRef.current = null;
+          if (stateRef.current) handleTimeout(stateRef.current);
+        }
+      }, 100);
+    }
+  }, [handleTimeout]);
+
   const submitAnswer = useCallback((answer: number) => {
     setState(prev => {
-      if (!prev || prev.answered || !prev.currentQuestion) return prev;
+      if (!prev || prev.answered || prev.paused || !prev.currentQuestion) return prev;
       clearTimers();
       const isCorrect = answer === prev.currentQuestion.answer;
+      const responseMs = Date.now() - questionStartRef.current - pausedMsRef.current;
       const next: AddersState = {
         ...prev,
         answered: true,
@@ -84,7 +132,7 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
         wrong: !isCorrect ? prev.wrong + 1 : prev.wrong,
         streak: isCorrect ? prev.streak + 1 : 0,
         bestStreak: isCorrect && prev.streak + 1 > prev.bestStreak ? prev.streak + 1 : prev.bestStreak,
-        responseTimes: [...prev.responseTimes, Date.now() - questionStartRef.current],
+        responseTimes: [...prev.responseTimes, responseMs],
       };
       if (isCorrect) {
         setFeedback({ text: 'Correct!', type: 'correct' });
@@ -107,5 +155,5 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
 
   useEffect(() => () => clearTimers(), [clearTimers]);
 
-  return { adders: state, feedback, timerPct, start, submitAnswer, stop };
+  return { adders: state, feedback, timerPct, start, submitAnswer, stop, pause, resume };
 }

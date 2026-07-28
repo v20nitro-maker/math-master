@@ -60,6 +60,7 @@ export interface AddersState {
   bestStreak: number;
   currentQuestion: AddersQuestionState | null;
   answered: boolean;
+  paused: boolean;
   responseTimes: number[];
 }
 

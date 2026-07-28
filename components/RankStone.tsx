@@ -1,5 +1,6 @@
 'use client';
 
+import { Flame } from 'lucide-react';
 import { Grade } from '@/types';
 import { RankInfo } from '@/lib/gamification';
 
@@ -15,9 +16,10 @@ const RANK_STYLES: Record<Grade, { gradient: string; glow: string; label: string
 interface RankStoneProps {
   rankInfo: RankInfo;
   points: number;
+  streak: number;
 }
 
-export default function RankStone({ rankInfo, points }: RankStoneProps) {
+export default function RankStone({ rankInfo, points, streak }: RankStoneProps) {
   const style = RANK_STYLES[rankInfo.rank];
 
   return (
@@ -30,6 +32,11 @@ export default function RankStone({ rankInfo, points }: RankStoneProps) {
         <div className="flex-1 min-w-0">
           <div className="text-xs uppercase tracking-wider opacity-80 font-semibold">{style.label} Rank</div>
           <div className="text-2xl font-extrabold leading-tight">{points.toLocaleString()} pts</div>
+        </div>
+        <div className="flex flex-col items-center shrink-0 pl-3 ml-1 border-l border-white/25">
+          <Flame className="w-4 h-4 mb-0.5" />
+          <div className="text-lg font-extrabold leading-none">{streak}</div>
+          <div className="text-[9px] uppercase tracking-wide opacity-80">streak</div>
         </div>
       </div>
       <div className="mt-4">

@@ -2,14 +2,21 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { PracticeState, Question, AppSettings } from '@/types';
-import { getSubject } from '@/lib/subjects';
 import { playSound, vibrate } from '@/lib/utils';
 
+export interface GeneratedQuestion {
+  subjectId: string;
+  itemKey: string;
+  prompt: string;
+  answer: string;
+  numericAnswer?: number;
+  options: string[];
+}
+
 export function usePractice(
-  subjectId: string,
-  itemKeys: string[],
+  generateFn: () => GeneratedQuestion,
   settings: AppSettings,
-  onRecord: (itemKey: string, isCorrect: boolean, streak: number, bestStreak: number) => void
+  onRecord: (subjectId: string, itemKey: string, isCorrect: boolean, streak: number, bestStreak: number) => void
 ) {
   const [practice, setPractice] = useState<PracticeState | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; type: 'correct' | 'wrong' | '' }>({ text: '', type: '' });
@@ -39,9 +46,8 @@ export function usePractice(
     if (!current) return;
 
     clearTimers();
-    const subject = getSubject(subjectId);
-    const gen = subject.generateQuestion!(itemKeys, settings);
-    const q: Question = { subjectId, itemKey: gen.itemKey, prompt: gen.prompt, answer: gen.answer, numericAnswer: gen.numericAnswer };
+    const gen = generateFn();
+    const q: Question = { subjectId: gen.subjectId, itemKey: gen.itemKey, prompt: gen.prompt, answer: gen.answer, numericAnswer: gen.numericAnswer };
 
     const next: PracticeState = {
       ...current,
@@ -73,7 +79,7 @@ export function usePractice(
       }, 1000);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subjectId, itemKeys, practice, settings, clearTimers]);
+  }, [generateFn, practice, settings, clearTimers]);
 
   const handleTimeout = useCallback((p: PracticeState) => {
     if (p.answered) return;
@@ -81,7 +87,7 @@ export function usePractice(
     const next = { ...p, answered: true, wrong: p.wrong + 1, streak: 0, responseTimes: [...p.responseTimes, responseMs] };
     setPractice(next);
     setFeedback({ text: `Time's up! Answer: ${p.currentQuestion?.answer}`, type: 'wrong' });
-    onRecord(p.currentQuestion!.itemKey, false, 0, next.bestStreak);
+    onRecord(p.currentQuestion!.subjectId, p.currentQuestion!.itemKey, false, 0, next.bestStreak);
     playSound(false, settings.sound);
     vibrate([100, 50, 100], settings.vibrate);
     autoRef.current = setTimeout(() => loadNextQuestion(next), settings.autoDelay * 1000);
@@ -175,7 +181,7 @@ export function usePractice(
       vibrate([100, 50, 100], settings.vibrate);
     }
 
-    onRecord(practice.currentQuestion!.itemKey, isCorrect, next.streak, next.bestStreak);
+    onRecord(practice.currentQuestion!.subjectId, practice.currentQuestion!.itemKey, isCorrect, next.streak, next.bestStreak);
     autoRef.current = setTimeout(() => loadNextQuestion(next), settings.autoDelay * 1000);
   }, [practice, settings, onRecord, loadNextQuestion, clearTimers]);
 

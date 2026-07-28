@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { useAppState } from '@/hooks/useAppState';
-import { usePractice } from '@/hooks/usePractice';
+import { usePractice, GeneratedQuestion } from '@/hooks/usePractice';
 import { useFlashcards } from '@/hooks/useFlashcards';
 import { useAdders } from '@/hooks/useAdders';
 import ItemGrid from '@/components/ItemGrid';
@@ -22,10 +22,11 @@ import { REVIEW_SCHEDULE, TABLE_RANGE_OPTIONS } from '@/lib/constants';
 import { getItemStatus, calculateStreak, formatDate, daysSince } from '@/lib/utils';
 import { SUBJECTS, getSubject } from '@/lib/subjects';
 import { AddersOp, ADDERS_OP_LABELS, ADDERS_OP_SYMBOLS } from '@/lib/adders';
+import { generateMixedQuestion, MixedPoolEntry } from '@/lib/mixedPractice';
 import { todayStr, isPastScheduledTime, showNotification } from '@/lib/notifications';
 import { computeRank } from '@/lib/gamification';
 import { getGreeting } from '@/lib/greetings';
-import { Home, Play, FileText, TrendingUp, ChevronRight, Zap, Flame, Pause, PlayCircle } from 'lucide-react';
+import { Home, Play, FileText, TrendingUp, ChevronRight, Zap, Flame, Pause, PlayCircle, Layers, AlertTriangle } from 'lucide-react';
 
 type Page =
   | 'dashboard' | 'browse' | 'subject' | 'adders-config' | 'active' | 'results'
@@ -33,10 +34,11 @@ type Page =
 type ActiveKind = 'quiz' | 'flashcard' | 'adders';
 
 const ADDERS_TEST_SUBJECT = 'adders';
+const MIXED_TEST_SUBJECT = 'mixed';
 
 export default function MathMaster() {
   const {
-    settings, progress, gamification, mounted, updateSettings, getItemData, initItem,
+    settings, progress, gamification, mounted, updateSettings, initItem,
     markReviewed, recordAnswer, recordTest, applyOverduePenalty, resetAll,
   } = useAppState();
 
@@ -48,6 +50,9 @@ export default function MathMaster() {
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [customSelect, setCustomSelect] = useState(false);
   const [activeKind, setActiveKind] = useState<ActiveKind>('quiz');
+  const [isMixedMode, setIsMixedMode] = useState(false);
+  const [sessionCompromised, setSessionCompromised] = useState(false);
+  const [lastTestDiscarded, setLastTestDiscarded] = useState(false);
   const [detailKey, setDetailKey] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pendingReviewStart, setPendingReviewStart] = useState<string | null>(null);
@@ -105,28 +110,62 @@ export default function MathMaster() {
     else document.documentElement.classList.remove('dark');
   }, [settings.darkMode]);
 
-  const handleRecord = useCallback((itemKey: string, isCorrect: boolean, streak: number, bestStreak: number) => {
-    recordAnswer(subjectId, itemKey, isCorrect, streak, bestStreak);
-  }, [subjectId, recordAnswer]);
+  // Checkup engine: if the app is backgrounded or closed mid-test, the test
+  // is flagged and — win or lose — no points or penalties are applied.
+  useEffect(() => {
+    if (page !== 'active') return;
+    const handleVisibility = () => {
+      if (document.hidden) setSessionCompromised(true);
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [page]);
+
+  const handleRecord = useCallback((subjId: string, itemKey: string, isCorrect: boolean, streak: number, bestStreak: number) => {
+    recordAnswer(subjId, itemKey, isCorrect, streak, bestStreak);
+  }, [recordAnswer]);
 
   const quizItemKeys = customSelect ? selectedItems : subjectItems;
+
+  // Cross-subject summaries, used by Dashboard, Browse, Log, Curve, and the Mixed Test pool.
+  const subjectSummaries = SUBJECTS.map(s => {
+    const items = s.getItems(settings);
+    const prog = progress[s.id] || {};
+    const learnedKeys = items.filter(k => prog[k]?.learnedDate);
+    const learned = learnedKeys.length;
+    const dueCount = learnedKeys.filter(k => {
+      const st = getItemStatus(prog[k]);
+      return st.status === 'due' || st.status === 'overdue';
+    }).length;
+    const avgAccuracy = learned > 0 ? Math.round(learnedKeys.reduce((sum, k) => sum + prog[k].accuracy, 0) / learned) : 0;
+    return { subject: s, items, prog, learnedKeys, learned, dueCount, avgAccuracy };
+  });
+
+  const mixedPool: MixedPoolEntry[] = subjectSummaries
+    .filter(s => s.subject.kind === 'quiz')
+    .flatMap(s => s.learnedKeys.map(key => ({ subjectId: s.subject.id, key })));
+
+  const generateFn = useCallback((): GeneratedQuestion => {
+    if (isMixedMode) return generateMixedQuestion(mixedPool, settings);
+    const gen = subject.generateQuestion!(quizItemKeys.length > 0 ? quizItemKeys : ['_none'], settings);
+    return { subjectId, itemKey: gen.itemKey, prompt: gen.prompt, answer: gen.answer, numericAnswer: gen.numericAnswer, options: gen.options };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMixedMode, mixedPool, settings, subject, quizItemKeys, subjectId]);
+
   const {
     practice, feedback, timerPct, start: quizStart, submitAnswer, stop: quizStop,
     pause: quizPause, resume: quizResume,
-  } = usePractice(
-    subjectId,
-    quizItemKeys.length > 0 ? quizItemKeys : ['_none'],
-    settings,
-    handleRecord
-  );
+  } = usePractice(generateFn, settings, handleRecord);
 
-  const { flashcards, start: flashStart, reveal, rate, stop: flashStop } = useFlashcards(handleRecord);
+  const handleFlashRecord = useCallback((itemKey: string, isCorrect: boolean, streak: number, bestStreak: number) => {
+    recordAnswer(subjectId, itemKey, isCorrect, streak, bestStreak);
+  }, [subjectId, recordAnswer]);
+  const { flashcards, start: flashStart, reveal, rate, stop: flashStop } = useFlashcards(handleFlashRecord);
 
-  const { adders, feedback: addersFeedback, timerPct: addersTimerPct, start: addersStart, submitAnswer: addersSubmit, stop: addersStop } = useAdders(
-    settings.addersOperations,
-    settings.addersDigits,
-    settings
-  );
+  const {
+    adders, feedback: addersFeedback, timerPct: addersTimerPct, start: addersStart,
+    submitAnswer: addersSubmit, stop: addersStop, pause: addersPause, resume: addersResume,
+  } = useAdders(settings.addersOperations, settings.addersDigits, settings);
 
   const openSubject = useCallback((id: string) => {
     setSubjectId(id);
@@ -163,42 +202,43 @@ export default function MathMaster() {
     setSelectedItems(allSelected ? [] : [...subjectItems]);
   }, [allSelected, subjectItems]);
 
+  const handleAddLearned = useCallback(() => {
+    if (selectedItems.length === 0) return;
+    selectedItems.forEach(key => initItem(subjectId, key));
+    showToast('Marked as Learned', `${selectedItems.length} item${selectedItems.length > 1 ? 's' : ''} added to your learning log.`);
+    exitCustomSelect();
+  }, [selectedItems, subjectId, initItem, showToast, exitCustomSelect]);
+
   const startQuizSession = useCallback(() => {
     const items = customSelect ? selectedItems : subjectItems;
     if (items.length === 0) return;
-    const newlyLearned: string[] = [];
-    items.forEach(key => {
-      const t = getItemData(subjectId, key);
-      if (!t.learnedDate) {
-        initItem(subjectId, key);
-        newlyLearned.push(subject.itemLabel(key));
-      }
-    });
-    if (newlyLearned.length > 0) showToast('New Items Learned!', `${newlyLearned.join(', ')} added to your learning log.`);
+    setIsMixedMode(false);
+    setSessionCompromised(false);
     setActiveKind('quiz');
     quizStart();
-  }, [customSelect, selectedItems, subjectItems, subjectId, subject, getItemData, initItem, quizStart, showToast]);
+  }, [customSelect, selectedItems, subjectItems, quizStart]);
 
   const startFlashcardSession = useCallback(() => {
     const items = customSelect ? selectedItems : subjectItems;
     if (items.length === 0) return;
-    const newlyLearned: string[] = [];
-    items.forEach(key => {
-      const t = getItemData(subjectId, key);
-      if (!t.learnedDate) {
-        initItem(subjectId, key);
-        newlyLearned.push(subject.itemLabel(key));
-      }
-    });
-    if (newlyLearned.length > 0) showToast('New Cards Learned!', `${newlyLearned.join(', ')} added to your learning log.`);
+    setSessionCompromised(false);
     setActiveKind('flashcard');
     flashStart(items, settings.shuffle);
-  }, [customSelect, selectedItems, subjectItems, subjectId, subject, getItemData, initItem, flashStart, settings.shuffle, showToast]);
+  }, [customSelect, selectedItems, subjectItems, flashStart, settings.shuffle]);
 
   const startAddersSession = useCallback(() => {
+    setSessionCompromised(false);
     setActiveKind('adders');
     addersStart();
   }, [addersStart]);
+
+  const startMixedSession = useCallback(() => {
+    if (mixedPool.length === 0) return;
+    setIsMixedMode(true);
+    setSessionCompromised(false);
+    setActiveKind('quiz');
+    quizStart();
+  }, [mixedPool, quizStart]);
 
   const startSubjectReview = useCallback((subjId: string, keys: string[]) => {
     setSubjectId(subjId);
@@ -217,17 +257,27 @@ export default function MathMaster() {
   }, [pendingReviewStart, subjectId, startQuizSession, startFlashcardSession, navigate]);
 
   const stopActiveSession = useCallback(() => {
+    const discarded = sessionCompromised;
     if (activeKind === 'quiz') {
       quizStop();
       if (practice && practice.total > 0) {
-        recordTest({ subjectId, kind: 'quiz', correct: practice.correct, wrong: practice.wrong, total: practice.total, responseTimes: practice.responseTimes });
+        if (!discarded) {
+          recordTest({
+            subjectId: isMixedMode ? MIXED_TEST_SUBJECT : subjectId,
+            kind: 'quiz', correct: practice.correct, wrong: practice.wrong, total: practice.total, responseTimes: practice.responseTimes,
+          });
+        }
+        setLastTestDiscarded(discarded);
         replacePage('results');
       } else {
         goBack();
       }
     } else if (activeKind === 'flashcard') {
       if (flashcards && flashcards.total > 0) {
-        recordTest({ subjectId, kind: 'flashcard', correct: flashcards.correct, wrong: flashcards.wrong, total: flashcards.total, responseTimes: flashcards.responseTimes });
+        if (!discarded) {
+          recordTest({ subjectId, kind: 'flashcard', correct: flashcards.correct, wrong: flashcards.wrong, total: flashcards.total, responseTimes: flashcards.responseTimes });
+        }
+        setLastTestDiscarded(discarded);
         replacePage('results');
       } else {
         goBack();
@@ -235,20 +285,26 @@ export default function MathMaster() {
     } else {
       addersStop();
       if (adders && adders.total > 0) {
-        recordTest({ subjectId: ADDERS_TEST_SUBJECT, kind: 'adders', correct: adders.correct, wrong: adders.wrong, total: adders.total, responseTimes: adders.responseTimes });
+        if (!discarded) {
+          recordTest({ subjectId: ADDERS_TEST_SUBJECT, kind: 'adders', correct: adders.correct, wrong: adders.wrong, total: adders.total, responseTimes: adders.responseTimes });
+        }
+        setLastTestDiscarded(discarded);
         replacePage('results');
       } else {
         goBack();
       }
     }
-  }, [activeKind, quizStop, practice, flashcards, adders, addersStop, replacePage, goBack, recordTest, subjectId]);
+  }, [activeKind, quizStop, practice, flashcards, adders, addersStop, replacePage, goBack, recordTest, subjectId, isMixedMode, sessionCompromised]);
 
   useEffect(() => {
     if (page === 'active' && activeKind === 'flashcard' && flashcards && flashcards.order.length > 0 && flashcards.index >= flashcards.order.length) {
-      recordTest({ subjectId, kind: 'flashcard', correct: flashcards.correct, wrong: flashcards.wrong, total: flashcards.total, responseTimes: flashcards.responseTimes });
+      if (!sessionCompromised) {
+        recordTest({ subjectId, kind: 'flashcard', correct: flashcards.correct, wrong: flashcards.wrong, total: flashcards.total, responseTimes: flashcards.responseTimes });
+      }
+      setLastTestDiscarded(sessionCompromised);
       replacePage('results');
     }
-  }, [page, activeKind, flashcards, replacePage, recordTest, subjectId]);
+  }, [page, activeKind, flashcards, replacePage, recordTest, subjectId, sessionCompromised]);
 
   const handleOptionClick = useCallback((idx: number) => {
     if (!practice) return;
@@ -296,20 +352,6 @@ export default function MathMaster() {
       if (result.outcome === 'accepted') setShowInstall(false);
     }
   }, [installPrompt]);
-
-  // Cross-subject summaries, used by Dashboard, Browse, Log, and Curve.
-  const subjectSummaries = SUBJECTS.map(s => {
-    const items = s.getItems(settings);
-    const prog = progress[s.id] || {};
-    const learnedKeys = items.filter(k => prog[k]?.learnedDate);
-    const learned = learnedKeys.length;
-    const dueCount = learnedKeys.filter(k => {
-      const st = getItemStatus(prog[k]);
-      return st.status === 'due' || st.status === 'overdue';
-    }).length;
-    const avgAccuracy = learned > 0 ? Math.round(learnedKeys.reduce((sum, k) => sum + prog[k].accuracy, 0) / learned) : 0;
-    return { subject: s, items, prog, learnedKeys, learned, dueCount, avgAccuracy };
-  });
 
   const learnedCount = subjectSummaries.reduce((sum, s) => sum + s.learned, 0);
   const totalItemsCount = subjectSummaries.reduce((sum, s) => sum + s.items.length, 0);
@@ -413,18 +455,17 @@ export default function MathMaster() {
               onMenu={() => setSettingsOpen(true)}
             />
 
-            <RankStone rankInfo={rankInfo} points={gamification.points} />
+            <RankStone rankInfo={rankInfo} points={gamification.points} streak={streak} />
 
-            <div className="grid grid-cols-2 gap-3 mb-4">
+            <div className="grid grid-cols-3 gap-3 mb-4">
               <StatsCard value={dueList.length} label="Reviews Due" color={dueList.length > 0 ? 'red' : 'green'} onClick={() => navigate('review')} />
               <StatsCard value={learnedCount} label="Facts Learned" color="blue" />
-              <StatsCard value={`${totalAccuracy}%`} label="Overall Accuracy" color={totalAccuracy >= 80 ? 'green' : totalAccuracy >= 50 ? 'yellow' : 'red'} />
-              <StatsCard value={streak} label="Day Streak" color="yellow" />
+              <StatsCard value={`${totalAccuracy}%`} label="Accuracy" color={totalAccuracy >= 80 ? 'green' : totalAccuracy >= 50 ? 'yellow' : 'red'} />
             </div>
 
             <button
               onClick={() => navigate('adders-config')}
-              className="w-full flex items-center gap-3 bg-gradient-to-r from-amber-400 to-orange-500 text-white rounded-2xl p-4 mb-4 shadow-lg shadow-orange-500/20 active:scale-[0.98] transition-transform"
+              className="w-full flex items-center gap-3 bg-gradient-to-r from-amber-400 to-orange-500 text-white rounded-2xl p-4 mb-3 shadow-lg shadow-orange-500/20 active:scale-[0.98] transition-transform"
             >
               <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
                 <Zap className="w-5 h-5" />
@@ -432,6 +473,22 @@ export default function MathMaster() {
               <div className="text-left">
                 <div className="font-bold">Quick Math Drill</div>
                 <div className="text-xs opacity-90">Rapid addition, subtraction, multiplication & division</div>
+              </div>
+            </button>
+
+            <button
+              onClick={() => { if (mixedPool.length > 0) { startMixedSession(); navigate('active'); } }}
+              disabled={mixedPool.length === 0}
+              className="w-full flex items-center gap-3 bg-gradient-to-r from-violet-500 to-indigo-600 text-white rounded-2xl p-4 mb-4 shadow-lg shadow-indigo-500/20 active:scale-[0.98] transition-transform disabled:opacity-50 disabled:active:scale-100"
+            >
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <div className="font-bold">Comprehensive Review</div>
+                <div className="text-xs opacity-90">
+                  {mixedPool.length > 0 ? `A mixed test across everything you've learned (${mixedPool.length} facts)` : 'Mark some facts as learned first'}
+                </div>
               </div>
             </button>
 
@@ -561,6 +618,21 @@ export default function MathMaster() {
                 <div className="text-xs opacity-90">Configurable rapid-fire arithmetic</div>
               </div>
             </button>
+            <button
+              onClick={() => { if (mixedPool.length > 0) { startMixedSession(); navigate('active'); } }}
+              disabled={mixedPool.length === 0}
+              className="w-full flex items-center gap-3 bg-gradient-to-r from-violet-500 to-indigo-600 text-white rounded-2xl p-4 mb-3 shadow-lg shadow-indigo-500/20 active:scale-[0.98] transition-transform disabled:opacity-50 disabled:active:scale-100"
+            >
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <div className="font-bold">Comprehensive Review</div>
+                <div className="text-xs opacity-90">
+                  {mixedPool.length > 0 ? `Mixed test across everything learned (${mixedPool.length} facts)` : 'Mark some facts as learned first'}
+                </div>
+              </div>
+            </button>
             <div className="space-y-3">
               {subjectSummaries.map(({ subject: s, items, learned }) => (
                 <button
@@ -687,19 +759,26 @@ export default function MathMaster() {
                     <span className="font-semibold text-sm">
                       {customSelect ? `${selectedItems.length} selected` : `All ${subjectItems.length} items`}
                     </span>
-                    <div className="flex gap-3">
-                      {customSelect ? (
-                        <>
-                          <button onClick={toggleSelectAll} className="text-xs font-semibold text-primary-500">
-                            {allSelected ? 'Deselect All' : 'Select All'}
-                          </button>
-                          <button onClick={exitCustomSelect} className="text-xs font-semibold text-slate-400">Cancel</button>
-                        </>
-                      ) : (
-                        <button onClick={enterCustomSelect} className="text-xs font-semibold text-primary-500">Customize Selection</button>
-                      )}
-                    </div>
+                    {customSelect ? (
+                      <button onClick={exitCustomSelect} className="text-xs font-semibold text-slate-400">Cancel</button>
+                    ) : (
+                      <button onClick={enterCustomSelect} className="text-xs font-semibold text-primary-500">Customize Selection</button>
+                    )}
                   </div>
+                  {customSelect && (
+                    <div className="flex gap-2 mb-3">
+                      <button onClick={toggleSelectAll} className="flex-1 text-xs font-semibold py-2 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
+                        {allSelected ? 'Deselect All' : 'Select All'}
+                      </button>
+                      <button
+                        onClick={handleAddLearned}
+                        disabled={selectedItems.length === 0}
+                        className="flex-1 text-xs font-semibold py-2 rounded-lg bg-success/10 text-success transition-colors disabled:opacity-40"
+                      >
+                        Add Learned
+                      </button>
+                    </div>
+                  )}
                   {subject.hasRangeToggle && (
                     <div className="flex gap-1.5 mb-4">
                       {TABLE_RANGE_OPTIONS.map(max => (
@@ -733,26 +812,36 @@ export default function MathMaster() {
                   >
                     Start Practice {customSelect ? `(${selectedItems.length})` : `(All ${subjectItems.length})`}
                   </button>
+                  <p className="text-xs text-slate-400 mt-3 text-center">
+                    Practicing doesn't mark facts as learned — use Customize Selection to add them to your learning log.
+                  </p>
                 </>
               ) : (
                 <>
-                  <div className="flex justify-between items-center mb-4">
+                  <div className="flex justify-between items-center mb-1">
                     <span className="font-semibold text-sm">
                       {customSelect ? `${selectedItems.length} selected` : `All ${subjectItems.length} cards`}
                     </span>
-                    <div className="flex gap-3">
-                      {customSelect ? (
-                        <>
-                          <button onClick={toggleSelectAll} className="text-xs font-semibold text-primary-500">
-                            {allSelected ? 'Deselect All' : 'Select All'}
-                          </button>
-                          <button onClick={exitCustomSelect} className="text-xs font-semibold text-slate-400">Cancel</button>
-                        </>
-                      ) : (
-                        <button onClick={enterCustomSelect} className="text-xs font-semibold text-primary-500">Customize Selection</button>
-                      )}
-                    </div>
+                    {customSelect ? (
+                      <button onClick={exitCustomSelect} className="text-xs font-semibold text-slate-400">Cancel</button>
+                    ) : (
+                      <button onClick={enterCustomSelect} className="text-xs font-semibold text-primary-500">Customize Selection</button>
+                    )}
                   </div>
+                  {customSelect && (
+                    <div className="flex gap-2 mb-3">
+                      <button onClick={toggleSelectAll} className="flex-1 text-xs font-semibold py-2 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
+                        {allSelected ? 'Deselect All' : 'Select All'}
+                      </button>
+                      <button
+                        onClick={handleAddLearned}
+                        disabled={selectedItems.length === 0}
+                        className="flex-1 text-xs font-semibold py-2 rounded-lg bg-success/10 text-success transition-colors disabled:opacity-40"
+                      >
+                        Add Learned
+                      </button>
+                    </div>
+                  )}
                   <FlashcardPicker
                     items={subjectItems}
                     labelFor={subject.itemLabel}
@@ -768,6 +857,9 @@ export default function MathMaster() {
                   >
                     Start Flashcards {customSelect ? `(${selectedItems.length})` : `(All ${subjectItems.length})`}
                   </button>
+                  <p className="text-xs text-slate-400 mt-3 text-center">
+                    Practicing doesn't mark facts as learned — use Customize Selection to add them to your learning log.
+                  </p>
                 </>
               )}
             </div>
@@ -777,7 +869,7 @@ export default function MathMaster() {
         {/* ACTIVE QUIZ */}
         {page === 'active' && activeKind === 'quiz' && practice && (
           <div className="animate-fade-in">
-            <TopBar title={subject.label} onBack={stopActiveSession} />
+            <TopBar title={isMixedMode ? 'Comprehensive Review' : subject.label} onBack={stopActiveSession} />
 
             <div className="grid grid-cols-3 gap-2 mb-4">
               <div className="bg-white dark:bg-slate-800 rounded-xl p-3 text-center border border-slate-100 dark:border-slate-700">
@@ -826,6 +918,9 @@ export default function MathMaster() {
                 <>
                   {settings.timer && <TimerBar percentage={timerPct} totalSeconds={settings.timerDuration} />}
 
+                  {isMixedMode && practice.currentQuestion && (
+                    <div className="text-xs text-slate-400 mt-4">{getSubject(practice.currentQuestion.subjectId).label}</div>
+                  )}
                   <div className="text-4xl sm:text-5xl font-extrabold my-8 tracking-wider">
                     {practice.currentQuestion?.prompt} = ?
                   </div>
@@ -920,34 +1015,63 @@ export default function MathMaster() {
               </div>
             </div>
 
+            <div className="flex gap-2 mb-4">
+              <button
+                onClick={adders.paused ? addersResume : addersPause}
+                disabled={adders.answered}
+                className="flex-1 flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-semibold py-2.5 rounded-xl transition-colors disabled:opacity-40"
+              >
+                {adders.paused ? <PlayCircle className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                {adders.paused ? 'Resume' : 'Pause'}
+              </button>
+              <button
+                onClick={stopActiveSession}
+                className="flex-1 bg-danger/10 hover:bg-danger/20 text-danger font-semibold py-2.5 rounded-xl transition-colors"
+              >
+                Stop
+              </button>
+            </div>
+
             <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 border border-slate-100 dark:border-slate-700 shadow-sm text-center">
-              <TimerBar percentage={addersTimerPct} totalSeconds={settings.addersInterval} />
+              {adders.paused ? (
+                <div className="py-16">
+                  <div className="text-2xl font-bold text-slate-400 mb-2">Paused</div>
+                  <div className="text-sm text-slate-400 mb-6">Take your time — tap resume when ready.</div>
+                  <button onClick={addersResume} className="bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 px-8 rounded-xl transition-colors active:scale-[0.98]">
+                    Resume
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <TimerBar percentage={addersTimerPct} totalSeconds={settings.addersInterval} />
 
-              <div className="text-4xl sm:text-5xl font-extrabold my-8 tracking-wider">
-                {adders.currentQuestion?.prompt} = ?
-              </div>
+                  <div className="text-4xl sm:text-5xl font-extrabold my-8 tracking-wider">
+                    {adders.currentQuestion?.prompt} = ?
+                  </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                {adders.currentQuestion?.options.map((opt, i) => {
-                  let btnClass = 'py-5 rounded-xl border-2 font-bold text-2xl transition-all duration-200 active:scale-95 ';
-                  if (adders.answered) {
-                    if (i === adders.currentQuestion!.correctIndex) btnClass += 'bg-success border-success text-white animate-pop';
-                    else if (opt !== adders.currentQuestion!.answer) btnClass += 'opacity-40 border-slate-200 dark:border-slate-700 text-slate-400';
-                  } else {
-                    btnClass += 'bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-800 dark:text-slate-200 hover:border-primary-500 hover:text-primary-500';
-                  }
-                  return (
-                    <button key={i} onClick={() => handleAddersOptionClick(i)} disabled={adders.answered} className={btnClass}>
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {adders.currentQuestion?.options.map((opt, i) => {
+                      let btnClass = 'py-5 rounded-xl border-2 font-bold text-2xl transition-all duration-200 active:scale-95 ';
+                      if (adders.answered) {
+                        if (i === adders.currentQuestion!.correctIndex) btnClass += 'bg-success border-success text-white animate-pop';
+                        else if (opt !== adders.currentQuestion!.answer) btnClass += 'opacity-40 border-slate-200 dark:border-slate-700 text-slate-400';
+                      } else {
+                        btnClass += 'bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-800 dark:text-slate-200 hover:border-primary-500 hover:text-primary-500';
+                      }
+                      return (
+                        <button key={i} onClick={() => handleAddersOptionClick(i)} disabled={adders.answered} className={btnClass}>
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-              <div className={`mt-6 font-bold text-lg h-8 ${addersFeedback.type === 'correct' ? 'text-success' : addersFeedback.type === 'wrong' ? 'text-danger' : ''}`}>
-                {addersFeedback.text}
-              </div>
-              <div className="text-sm text-slate-400 mt-2">Question {adders.total}</div>
+                  <div className={`mt-6 font-bold text-lg h-8 ${addersFeedback.type === 'correct' ? 'text-success' : addersFeedback.type === 'wrong' ? 'text-danger' : ''}`}>
+                    {addersFeedback.text}
+                  </div>
+                  <div className="text-sm text-slate-400 mt-2">Question {adders.total}</div>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -962,29 +1086,41 @@ export default function MathMaster() {
           const acc = stats.total > 0 ? Math.round(stats.correct / stats.total * 100) : 0;
           const color = acc >= 80 ? 'text-success' : acc >= 50 ? 'text-warning' : 'text-danger';
           const msg = acc >= 90 ? 'Outstanding!' : acc >= 80 ? 'Great job!' : acc >= 60 ? 'Good effort!' : 'Keep practicing!';
-          const lastRecord = gamification.history[gamification.history.length - 1] || null;
+          const lastRecord = !lastTestDiscarded ? (gamification.history[gamification.history.length - 1] || null) : null;
 
           return (
             <div className="animate-fade-in">
-              <TopBar title="Practice Complete!" onBack={goBack} />
+              <TopBar title={lastTestDiscarded ? 'Test Discarded' : 'Practice Complete!'} onBack={goBack} />
 
               <div className="bg-white dark:bg-slate-800 rounded-2xl p-8 border border-slate-100 dark:border-slate-700 shadow-sm text-center mb-6">
-                {lastRecord && (
-                  <div className="inline-flex items-center gap-3 mb-5 px-4 py-2.5 rounded-full bg-slate-50 dark:bg-slate-700/50 border border-slate-100 dark:border-slate-700">
-                    <span className="text-3xl font-black text-primary-500">{lastRecord.grade}</span>
-                    <div className="text-left">
-                      <div className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Grade</div>
-                      <div className={`text-sm font-bold ${lastRecord.pointsEarned >= 0 ? 'text-success' : 'text-danger'}`}>
-                        {lastRecord.pointsEarned >= 0 ? '+' : ''}{lastRecord.pointsEarned} pts
-                      </div>
+                {lastTestDiscarded ? (
+                  <>
+                    <AlertTriangle className="w-14 h-14 text-warning mx-auto mb-4" />
+                    <div className="text-lg font-semibold text-slate-900 dark:text-white mb-1">No points awarded</div>
+                    <div className="text-sm text-slate-500 dark:text-slate-400 mb-8">
+                      You left the app during this test, so it wasn't counted — no points gained or lost.
                     </div>
-                  </div>
+                  </>
+                ) : (
+                  <>
+                    {lastRecord && (
+                      <div className="inline-flex items-center gap-3 mb-5 px-4 py-2.5 rounded-full bg-slate-50 dark:bg-slate-700/50 border border-slate-100 dark:border-slate-700">
+                        <span className="text-3xl font-black text-primary-500">{lastRecord.grade}</span>
+                        <div className="text-left">
+                          <div className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Grade</div>
+                          <div className={`text-sm font-bold ${lastRecord.pointsEarned >= 0 ? 'text-success' : 'text-danger'}`}>
+                            {lastRecord.pointsEarned >= 0 ? '+' : ''}{lastRecord.pointsEarned} pts
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    <div className={`text-7xl font-extrabold ${color} mb-2`}>{acc}%</div>
+                    <div className="text-lg font-semibold text-slate-900 dark:text-white mb-1">{msg}</div>
+                    <div className="text-sm text-slate-500 dark:text-slate-400 mb-8">
+                      {stats.correct} correct, {stats.wrong} wrong out of {stats.total}
+                    </div>
+                  </>
                 )}
-                <div className={`text-7xl font-extrabold ${color} mb-2`}>{acc}%</div>
-                <div className="text-lg font-semibold text-slate-900 dark:text-white mb-1">{msg}</div>
-                <div className="text-sm text-slate-500 dark:text-slate-400 mb-8">
-                  {stats.correct} correct, {stats.wrong} wrong out of {stats.total}
-                </div>
 
                 <div className="grid grid-cols-2 gap-3 mb-8">
                   <StatsCard value={stats.correct} label="Correct" color="green" />
@@ -996,7 +1132,7 @@ export default function MathMaster() {
                 <div className="flex gap-3">
                   <button
                     onClick={() => {
-                      if (activeKind === 'quiz') startQuizSession();
+                      if (activeKind === 'quiz') { if (isMixedMode) startMixedSession(); else startQuizSession(); }
                       else if (activeKind === 'flashcard') startFlashcardSession();
                       else startAddersSession();
                       replacePage('active');
@@ -1022,7 +1158,7 @@ export default function MathMaster() {
               <div className="text-center py-16 text-slate-400">
                 <FileText className="w-16 h-16 mx-auto mb-4 opacity-50" />
                 <div className="text-lg font-semibold text-slate-600 dark:text-slate-300">Nothing learned yet</div>
-                <div className="text-sm mt-2">Start practicing to build your log!</div>
+                <div className="text-sm mt-2">Use "Add Learned" while practicing a topic to build your log!</div>
               </div>
             ) : (
               <div className="space-y-3">
@@ -1056,7 +1192,7 @@ export default function MathMaster() {
               <div className="text-center py-16 text-slate-400">
                 <TrendingUp className="w-16 h-16 mx-auto mb-4 opacity-50" />
                 <div className="text-lg font-semibold text-slate-600 dark:text-slate-300">No data to visualize</div>
-                <div className="text-sm mt-2">Learn some items first!</div>
+                <div className="text-sm mt-2">Use "Add Learned" while practicing a topic first!</div>
               </div>
             ) : (
               <div className="space-y-3">

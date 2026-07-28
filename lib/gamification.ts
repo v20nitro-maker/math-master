@@ -25,14 +25,20 @@ export function gradeTest(accuracy: number, avgResponseMs: number): GradeResult 
 
 const GRADE_MULTIPLIER: Record<Grade, number> = { S: 2, A: 1.5, B: 1.2, C: 1, D: 0.7, E: 0.4 };
 
+/** Highest possible per-question value (S grade: 10 × 2.0). The wrong-answer
+ *  penalty is set above this so a single mistake can never be offset by a
+ *  single correct answer, no matter how well the rest of the test went. */
+const WRONG_PENALTY = 25;
+
 /**
  * Ruthless by design: correct answers are scaled by how well the test was
- * graded overall, but wrong answers cost a flat, un-scaled penalty — a fast,
- * high-accuracy test earns well; a sloppy one can net negative.
+ * graded overall, but wrong answers cost a flat, un-scaled penalty that
+ * exceeds the best-case correct value — a fast, high-accuracy test earns
+ * well; a sloppy one nets negative fast.
  */
 export function computeTestPoints(correct: number, wrong: number, grade: Grade): number {
   const gained = correct * 10 * GRADE_MULTIPLIER[grade];
-  const lost = wrong * 15;
+  const lost = wrong * WRONG_PENALTY;
   return Math.round(gained - lost);
 }
 
@@ -43,13 +49,17 @@ interface RankTier {
   min: number;
 }
 
+/**
+ * Deliberately steep: E→D alone takes 500 points, and every rank above that
+ * requires a bigger jump than the last (roughly 2.3-2.6x the previous gap).
+ */
 const RANK_TIERS: RankTier[] = [
   { rank: 'E', min: 0 },
-  { rank: 'D', min: 200 },
-  { rank: 'C', min: 600 },
-  { rank: 'B', min: 1500 },
-  { rank: 'A', min: 3500 },
-  { rank: 'S', min: 8000 },
+  { rank: 'D', min: 500 },
+  { rank: 'C', min: 1500 },
+  { rank: 'B', min: 4000 },
+  { rank: 'A', min: 10000 },
+  { rank: 'S', min: 25000 },
 ];
 
 export interface RankInfo {
