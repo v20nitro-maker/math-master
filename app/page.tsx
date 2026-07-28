@@ -110,12 +110,28 @@ export default function MathMaster() {
     else document.documentElement.classList.remove('dark');
   }, [settings.darkMode]);
 
-  // Checkup engine: if the app is backgrounded or closed mid-test, the test
-  // is flagged and — win or lose — no points or penalties are applied.
+  // Checkup engine: if the app is backgrounded for a real stretch (not a
+  // momentary blip like a quick notification-shade peek or keyboard resize)
+  // or closed mid-test, the test is flagged and — win or lose — no points
+  // or penalties are applied. Only reacts to a genuine visible->hidden
+  // transition that happens *during* the session — a tab that was already
+  // hidden when the session started (e.g. an unfocused preview window) is
+  // never treated as "the user left", since it never really arrived.
   useEffect(() => {
     if (page !== 'active') return;
+    let hiddenAt: number | null = null;
+    let everVisible = !document.hidden;
     const handleVisibility = () => {
-      if (document.hidden) setSessionCompromised(true);
+      if (!document.hidden) {
+        everVisible = true;
+        if (hiddenAt !== null) {
+          const awayMs = Date.now() - hiddenAt;
+          hiddenAt = null;
+          if (awayMs > 5000) setSessionCompromised(true);
+        }
+      } else if (everVisible) {
+        hiddenAt = Date.now();
+      }
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
