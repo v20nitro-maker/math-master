@@ -1,10 +1,10 @@
 'use client';
 
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
 import { AppSettings } from '@/types';
 import { RANK_TIERS, computeRank } from '@/lib/gamification';
 import {
-  X, Volume2, VolumeX, Moon, Sun, Trash2, Clock,
+  X, Volume2, VolumeX, Moon, Sun, Trash2, Clock, ChevronRight, AlertTriangle,
   Zap, Shuffle, Eye, Type, MousePointer, Bell, AlarmClock,
 } from 'lucide-react';
 
@@ -13,7 +13,9 @@ interface SettingsDrawerProps {
   onClose: () => void;
   settings: AppSettings;
   updateSettings: (s: Partial<AppSettings>) => void;
-  onResetAll: () => void;
+  onResetSettings: () => void;
+  onResetAppData: () => void;
+  onOpenRankPath: () => void;
   points: number;
 }
 
@@ -46,10 +48,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export default function SettingsDrawer({ open, onClose, settings, updateSettings, onResetAll, points }: SettingsDrawerProps) {
+export default function SettingsDrawer({
+  open, onClose, settings, updateSettings, onResetSettings, onResetAppData, onOpenRankPath, points,
+}: SettingsDrawerProps) {
   const rankInfo = computeRank(points);
   const highestRank = RANK_TIERS[RANK_TIERS.length - 1];
   const pointsToHighest = Math.max(0, highestRank.min - points);
+  const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
 
   return (
     <>
@@ -73,44 +78,23 @@ export default function SettingsDrawer({ open, onClose, settings, updateSettings
 
         <div className="p-5 space-y-5">
           <Section title="Rank Progress">
-            <p className="text-xs text-slate-400 mb-3">
-              {pointsToHighest > 0
-                ? `${pointsToHighest.toLocaleString()} pts to reach S rank (highest)`
-                : "You've reached the highest rank!"}
-            </p>
-            <div className="space-y-2">
-              {[...RANK_TIERS].reverse().map(tier => {
-                const achieved = points >= tier.min;
-                const isCurrent = tier.rank === rankInfo.rank;
-                const delta = tier.min - points;
-                return (
-                  <div
-                    key={tier.rank}
-                    className={`flex items-center justify-between p-3 rounded-xl border-2 ${
-                      isCurrent
-                        ? 'border-primary-500 bg-primary-500/10'
-                        : achieved
-                        ? 'border-success/30 bg-success/5'
-                        : 'border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className={`text-lg font-black w-6 text-center ${isCurrent ? 'text-primary-500' : achieved ? 'text-success' : 'text-slate-400'}`}>
-                        {tier.rank}
-                      </span>
-                      <span className="text-sm font-medium">{tier.min.toLocaleString()} pts</span>
-                    </div>
-                    {isCurrent ? (
-                      <span className="text-xs font-bold text-primary-500">You are here</span>
-                    ) : achieved ? (
-                      <span className="text-xs font-semibold text-success">Achieved</span>
-                    ) : (
-                      <span className="text-xs font-semibold text-slate-400">+{delta.toLocaleString()} to reach</span>
-                    )}
+            <button
+              onClick={onOpenRankPath}
+              className="w-full flex items-center justify-between gap-3 p-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 hover:border-primary-500 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-lg font-black w-8 h-8 rounded-full bg-primary-500/10 text-primary-500 flex items-center justify-center">
+                  {rankInfo.rank}
+                </span>
+                <div className="text-left">
+                  <div className="text-sm font-semibold">{points.toLocaleString()} pts</div>
+                  <div className="text-xs text-slate-400">
+                    {pointsToHighest > 0 ? `${pointsToHighest.toLocaleString()} pts to S rank` : 'Highest rank reached!'}
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+            </button>
           </Section>
 
           <Section title="Question Mode">
@@ -271,18 +255,76 @@ export default function SettingsDrawer({ open, onClose, settings, updateSettings
           <Section title="Data">
             <button
               onClick={() => {
-                if (confirm('Are you sure? This will erase all your progress permanently.')) {
-                  onResetAll();
+                if (confirm("Reset all settings to their defaults? Your learned facts, test history, and rank won't be affected.")) {
+                  onResetSettings();
                 }
               }}
+              className="w-full flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-semibold py-3 rounded-xl transition-colors mb-2"
+            >
+              Reset Settings
+            </button>
+            <button
+              onClick={() => setResetStep(1)}
               className="w-full flex items-center justify-center gap-2 bg-danger/10 hover:bg-danger/20 text-danger font-semibold py-3 rounded-xl transition-colors"
             >
               <Trash2 className="w-4 h-4" />
-              Reset All Data
+              Reset App Data
             </button>
+            <p className="text-xs text-slate-400 mt-2">
+              "Reset Settings" only restores app preferences. "Reset App Data" erases learned facts, test history, and rank.
+            </p>
           </Section>
         </div>
       </div>
+
+      {resetStep > 0 && (
+        <div
+          className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-5"
+          onClick={() => setResetStep(0)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-2xl p-6 max-w-sm w-full shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {resetStep === 1 ? (
+              <>
+                <AlertTriangle className="w-10 h-10 text-warning mb-3" />
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Reset App Data?</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">
+                  This will permanently delete every fact you've learned, your entire test history, and your rank and points. This cannot be undone.
+                </p>
+                <div className="flex gap-3">
+                  <button onClick={() => setResetStep(0)} className="flex-1 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold py-3 rounded-xl transition-colors">
+                    Cancel
+                  </button>
+                  <button onClick={() => setResetStep(2)} className="flex-1 bg-danger text-white hover:opacity-90 font-semibold py-3 rounded-xl transition-colors">
+                    Continue
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <AlertTriangle className="w-10 h-10 text-danger mb-3" />
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Are you absolutely sure?</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">
+                  Last chance — all learned facts, test history, and your rank will be erased forever.
+                </p>
+                <div className="flex gap-3">
+                  <button onClick={() => setResetStep(0)} className="flex-1 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold py-3 rounded-xl transition-colors">
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => { onResetAppData(); setResetStep(0); }}
+                    className="flex-1 bg-danger text-white hover:opacity-90 font-semibold py-3 rounded-xl transition-colors"
+                  >
+                    Yes, Delete Everything
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 }

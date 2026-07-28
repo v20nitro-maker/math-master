@@ -115,7 +115,11 @@ export function useAppState() {
     });
   }, []);
 
-  const resetAll = useCallback(() => {
+  const resetSettings = useCallback(() => {
+    setState(prev => ({ ...prev, settings: { ...defaultSettings } }));
+  }, []);
+
+  const resetAppData = useCallback(() => {
     setState(prev => ({ ...prev, progress: {}, gamification: { ...defaultGamification } }));
   }, []);
 
@@ -132,6 +136,7 @@ export function useAppState() {
     recordAnswer,
     recordTest,
     applyOverduePenalty,
-    resetAll,
+    resetSettings,
+    resetAppData,
   };
 }
