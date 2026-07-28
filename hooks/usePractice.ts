@@ -16,6 +16,16 @@ export function usePractice(
   const [timerPct, setTimerPct] = useState(100);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const remainingRef = useRef(0);
+  const totalRef = useRef(0);
+  const pauseStartRef = useRef<number | null>(null);
+  const pausedMsRef = useRef(0);
+  const questionStartRef = useRef(0);
+  const practiceRef = useRef<PracticeState | null>(null);
+
+  useEffect(() => {
+    practiceRef.current = practice;
+  }, [practice]);
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -40,25 +50,42 @@ export function usePractice(
       answered: false,
       currentOptions: gen.options,
       correctIndex: gen.options.indexOf(gen.answer),
+      paused: false,
     };
 
     setPractice(next);
     setFeedback({ text: '', type: '' });
     setTimerPct(100);
+    questionStartRef.current = Date.now();
+    pausedMsRef.current = 0;
 
     if (settings.timer) {
-      let remaining = settings.timerDuration;
-      const total = remaining;
+      remainingRef.current = settings.timerDuration;
+      totalRef.current = settings.timerDuration;
       timerRef.current = setInterval(() => {
-        remaining--;
-        setTimerPct((remaining / total) * 100);
-        if (remaining <= 0) {
+        remainingRef.current -= 1;
+        setTimerPct((remainingRef.current / totalRef.current) * 100);
+        if (remainingRef.current <= 0) {
           clearInterval(timerRef.current!);
+          timerRef.current = null;
           handleTimeout(next);
         }
       }, 1000);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subjectId, itemKeys, practice, settings, clearTimers]);
+
+  const handleTimeout = useCallback((p: PracticeState) => {
+    if (p.answered) return;
+    const responseMs = Date.now() - questionStartRef.current - pausedMsRef.current;
+    const next = { ...p, answered: true, wrong: p.wrong + 1, streak: 0, responseTimes: [...p.responseTimes, responseMs] };
+    setPractice(next);
+    setFeedback({ text: `Time's up! Answer: ${p.currentQuestion?.answer}`, type: 'wrong' });
+    onRecord(p.currentQuestion!.itemKey, false, 0, next.bestStreak);
+    playSound(false, settings.sound);
+    vibrate([100, 50, 100], settings.vibrate);
+    autoRef.current = setTimeout(() => loadNextQuestion(next), settings.autoDelay * 1000);
+  }, [settings, onRecord, loadNextQuestion]);
 
   const start = useCallback(() => {
     clearTimers();
@@ -72,6 +99,8 @@ export function usePractice(
       answered: false,
       currentOptions: [],
       correctIndex: -1,
+      paused: false,
+      responseTimes: [],
     };
     setPractice(p);
     setFeedback({ text: '', type: '' });
@@ -79,23 +108,47 @@ export function usePractice(
     loadNextQuestion(p);
   }, [clearTimers, loadNextQuestion]);
 
-  const handleTimeout = useCallback((p: PracticeState) => {
-    if (p.answered) return;
-    const next = { ...p, answered: true, wrong: p.wrong + 1, streak: 0 };
-    setPractice(next);
-    setFeedback({ text: `Time's up! Answer: ${p.currentQuestion?.answer}`, type: 'wrong' });
-    onRecord(p.currentQuestion!.itemKey, false, 0, next.bestStreak);
-    playSound(false, settings.sound);
-    vibrate([100, 50, 100], settings.vibrate);
-    autoRef.current = setTimeout(() => loadNextQuestion(next), settings.autoDelay * 1000);
-  }, [settings, onRecord, loadNextQuestion]);
+  const pause = useCallback(() => {
+    setPractice(prev => {
+      if (!prev || prev.paused || prev.answered || !prev.currentQuestion) return prev;
+      return { ...prev, paused: true };
+    });
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    pauseStartRef.current = Date.now();
+  }, []);
+
+  const resume = useCallback(() => {
+    setPractice(prev => {
+      if (!prev || !prev.paused) return prev;
+      return { ...prev, paused: false };
+    });
+    if (pauseStartRef.current !== null) {
+      pausedMsRef.current += Date.now() - pauseStartRef.current;
+      pauseStartRef.current = null;
+    }
+    if (settings.timer && remainingRef.current > 0) {
+      timerRef.current = setInterval(() => {
+        remainingRef.current -= 1;
+        setTimerPct((remainingRef.current / totalRef.current) * 100);
+        if (remainingRef.current <= 0) {
+          clearInterval(timerRef.current!);
+          timerRef.current = null;
+          if (practiceRef.current) handleTimeout(practiceRef.current);
+        }
+      }, 1000);
+    }
+  }, [settings.timer, handleTimeout]);
 
   const submitAnswer = useCallback((answer: string) => {
-    if (!practice || practice.answered) return;
+    if (!practice || practice.answered || practice.paused) return;
     clearTimers();
 
     const correct = practice.currentQuestion!.answer;
     const isCorrect = answer === correct;
+    const responseMs = Date.now() - questionStartRef.current - pausedMsRef.current;
 
     const next: PracticeState = {
       ...practice,
@@ -106,6 +159,7 @@ export function usePractice(
       bestStreak: isCorrect && practice.streak + 1 > practice.bestStreak
         ? practice.streak + 1
         : practice.bestStreak,
+      responseTimes: [...practice.responseTimes, responseMs],
     };
 
     setPractice(next);
@@ -140,6 +194,8 @@ export function usePractice(
     start,
     submitAnswer,
     stop,
+    pause,
+    resume,
     loadNextQuestion,
   };
 }

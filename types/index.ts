@@ -29,6 +29,8 @@ export interface PracticeState {
   answered: boolean;
   currentOptions: string[];
   correctIndex: number;
+  paused: boolean;
+  responseTimes: number[];
 }
 
 export interface FlashcardState {
@@ -40,11 +42,14 @@ export interface FlashcardState {
   total: number;
   streak: number;
   bestStreak: number;
+  responseTimes: number[];
 }
 
 export interface AddersQuestionState {
   prompt: string;
   answer: number;
+  options: number[];
+  correctIndex: number;
 }
 
 export interface AddersState {
@@ -55,6 +60,7 @@ export interface AddersState {
   bestStreak: number;
   currentQuestion: AddersQuestionState | null;
   answered: boolean;
+  responseTimes: number[];
 }
 
 export interface AppSettings {
@@ -81,9 +87,34 @@ export interface AppSettings {
   lastRecallDigestDate: string | null;
 }
 
+export type Grade = 'S' | 'A' | 'B' | 'C' | 'D' | 'E';
+export type SessionKind = 'quiz' | 'flashcard' | 'adders';
+
+export interface TestRecord {
+  id: string;
+  date: string;
+  subjectId: string;
+  kind: SessionKind;
+  correct: number;
+  wrong: number;
+  total: number;
+  avgResponseMs: number;
+  accuracy: number;
+  grade: Grade;
+  combinedScore: number;
+  pointsEarned: number;
+}
+
+export interface GamificationState {
+  points: number;
+  history: TestRecord[];
+  penalizedOverdue: Record<string, string>;
+}
+
 export interface AppState {
   progress: Record<string, Record<string, ItemData>>;
   settings: AppSettings;
+  gamification: GamificationState;
 }
 
 export type ItemStatus = 'new' | 'ontrack' | 'upcoming' | 'due' | 'overdue' | 'completed';

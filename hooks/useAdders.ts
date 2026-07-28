@@ -11,6 +11,7 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
   const [timerPct, setTimerPct] = useState(100);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const questionStartRef = useRef<number>(0);
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -25,12 +26,13 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
     const next: AddersState = {
       ...current,
       total: current.total + 1,
-      currentQuestion: { prompt: q.prompt, answer: q.answer },
+      currentQuestion: { prompt: q.prompt, answer: q.answer, options: q.options, correctIndex: q.correctIndex },
       answered: false,
     };
     setState(next);
     setFeedback({ text: '', type: '' });
     setTimerPct(100);
+    questionStartRef.current = Date.now();
 
     let remaining = settings.addersInterval;
     const total = remaining;
@@ -49,7 +51,7 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
     setState(prev => {
       const p = prev || current;
       if (p.answered) return p;
-      const next = { ...p, answered: true, wrong: p.wrong + 1, streak: 0 };
+      const next = { ...p, answered: true, wrong: p.wrong + 1, streak: 0, responseTimes: [...p.responseTimes, Date.now() - questionStartRef.current] };
       setFeedback({ text: `Time's up! Answer: ${p.currentQuestion?.answer}`, type: 'wrong' });
       playSound(false, settings.sound);
       vibrate([100, 50, 100], settings.vibrate);
@@ -63,7 +65,7 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
     clearTimers();
     const p: AddersState = {
       correct: 0, wrong: 0, total: 0, streak: 0, bestStreak: 0,
-      currentQuestion: null, answered: false,
+      currentQuestion: null, answered: false, responseTimes: [],
     };
     setState(p);
     setFeedback({ text: '', type: '' });
@@ -82,6 +84,7 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
         wrong: !isCorrect ? prev.wrong + 1 : prev.wrong,
         streak: isCorrect ? prev.streak + 1 : 0,
         bestStreak: isCorrect && prev.streak + 1 > prev.bestStreak ? prev.streak + 1 : prev.bestStreak,
+        responseTimes: [...prev.responseTimes, Date.now() - questionStartRef.current],
       };
       if (isCorrect) {
         setFeedback({ text: 'Correct!', type: 'correct' });

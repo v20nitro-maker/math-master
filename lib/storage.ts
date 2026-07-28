@@ -1,4 +1,4 @@
-import { AppState, ItemData, AppSettings } from '@/types';
+import { AppState, ItemData, AppSettings, GamificationState } from '@/types';
 import { STORAGE_KEY, REVIEW_SCHEDULE } from './constants';
 
 export const defaultSettings: AppSettings = {
@@ -25,6 +25,12 @@ export const defaultSettings: AppSettings = {
   lastRecallDigestDate: null,
 };
 
+export const defaultGamification: GamificationState = {
+  points: 0,
+  history: [],
+  penalizedOverdue: {},
+};
+
 export function loadState(): AppState {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -35,12 +41,13 @@ export function loadState(): AppState {
       return {
         progress,
         settings: { ...defaultSettings, ...parsed.settings },
+        gamification: { ...defaultGamification, ...parsed.gamification },
       };
     }
   } catch {
     // ignore
   }
-  return { progress: {}, settings: { ...defaultSettings } };
+  return { progress: {}, settings: { ...defaultSettings }, gamification: { ...defaultGamification } };
 }
 
 export function saveState(state: AppState): void {

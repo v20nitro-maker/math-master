@@ -1,12 +1,15 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { AppState, AppSettings, ItemData } from '@/types';
-import { loadState, saveState, getItem, initializeItem, defaultSettings } from '@/lib/storage';
+import { AppState, AppSettings, ItemData, SessionKind, TestRecord } from '@/types';
+import { loadState, saveState, getItem, initializeItem, defaultSettings, defaultGamification } from '@/lib/storage';
 import { REVIEW_SCHEDULE } from '@/lib/constants';
+import { gradeTest, computeTestPoints, OVERDUE_PENALTY } from '@/lib/gamification';
+
+const MAX_HISTORY = 50;
 
 export function useAppState() {
-  const [state, setState] = useState<AppState>({ progress: {}, settings: { ...defaultSettings } });
+  const [state, setState] = useState<AppState>({ progress: {}, settings: { ...defaultSettings }, gamification: { ...defaultGamification } });
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -67,20 +70,68 @@ export function useAppState() {
     });
   }, []);
 
+  const recordTest = useCallback((input: { subjectId: string; kind: SessionKind; correct: number; wrong: number; total: number; responseTimes: number[] }) => {
+    if (input.total === 0) return;
+    setState(prev => {
+      const accuracy = Math.round(input.correct / input.total * 100);
+      const avgResponseMs = input.responseTimes.length > 0
+        ? Math.round(input.responseTimes.reduce((a, b) => a + b, 0) / input.responseTimes.length)
+        : 0;
+      const { grade, combined } = gradeTest(accuracy, avgResponseMs);
+      const pointsEarned = computeTestPoints(input.correct, input.wrong, grade);
+      const record: TestRecord = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        date: new Date().toISOString(),
+        subjectId: input.subjectId,
+        kind: input.kind,
+        correct: input.correct,
+        wrong: input.wrong,
+        total: input.total,
+        avgResponseMs,
+        accuracy,
+        grade,
+        combinedScore: Math.round(combined),
+        pointsEarned,
+      };
+      const history = [...prev.gamification.history, record].slice(-MAX_HISTORY);
+      const points = Math.max(0, prev.gamification.points + pointsEarned);
+      return { ...prev, gamification: { ...prev.gamification, points, history } };
+    });
+  }, []);
+
+  const applyOverduePenalty = useCallback((subjectId: string, key: string, nextReviewIso: string) => {
+    setState(prev => {
+      const penaltyKey = `${subjectId}:${key}`;
+      if (prev.gamification.penalizedOverdue[penaltyKey] === nextReviewIso) return prev;
+      const points = Math.max(0, prev.gamification.points - OVERDUE_PENALTY);
+      return {
+        ...prev,
+        gamification: {
+          ...prev.gamification,
+          points,
+          penalizedOverdue: { ...prev.gamification.penalizedOverdue, [penaltyKey]: nextReviewIso },
+        },
+      };
+    });
+  }, []);
+
   const resetAll = useCallback(() => {
-    setState(prev => ({ ...prev, progress: {} }));
+    setState(prev => ({ ...prev, progress: {}, gamification: { ...defaultGamification } }));
   }, []);
 
   return {
     state,
     settings: state.settings,
     progress: state.progress,
+    gamification: state.gamification,
     mounted,
     updateSettings,
     getItemData,
     initItem,
     markReviewed,
     recordAnswer,
+    recordTest,
+    applyOverduePenalty,
     resetAll,
   };
 }
