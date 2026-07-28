@@ -1,5 +1,5 @@
-export interface TableData {
-  number: number;
+export interface ItemData {
+  key: string;
   learnedDate: string | null;
   reviewHistory: string[];
   nextReview: string | null;
@@ -11,8 +11,15 @@ export interface TableData {
   bestStreak: number;
 }
 
+export interface Question {
+  subjectId: string;
+  itemKey: string;
+  prompt: string;
+  answer: string;
+  numericAnswer?: number;
+}
+
 export interface PracticeState {
-  tableNum: number;
   correct: number;
   wrong: number;
   total: number;
@@ -20,15 +27,19 @@ export interface PracticeState {
   bestStreak: number;
   currentQuestion: Question | null;
   answered: boolean;
-  currentOptions: number[];
+  currentOptions: string[];
   correctIndex: number;
 }
 
-export interface Question {
-  tableNum: number;
-  multiplier: number;
-  answer: number;
-  text: string;
+export interface FlashcardState {
+  order: string[];
+  index: number;
+  revealed: boolean;
+  correct: number;
+  wrong: number;
+  total: number;
+  streak: number;
+  bestStreak: number;
 }
 
 export interface AppSettings {
@@ -46,14 +57,14 @@ export interface AppSettings {
 }
 
 export interface AppState {
-  tables: Record<number, TableData>;
+  progress: Record<string, Record<string, ItemData>>;
   settings: AppSettings;
 }
 
-export type TableStatus = 'new' | 'ontrack' | 'upcoming' | 'due' | 'overdue' | 'completed';
+export type ItemStatus = 'new' | 'ontrack' | 'upcoming' | 'due' | 'overdue' | 'completed';
 
 export interface StatusInfo {
-  status: TableStatus;
+  status: ItemStatus;
   label: string;
   className: string;
 }

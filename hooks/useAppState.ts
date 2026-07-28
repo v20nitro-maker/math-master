@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { AppState, AppSettings, TableData } from '@/types';
-import { loadState, saveState, getTable, initializeTable } from '@/lib/storage';
+import { AppState, AppSettings, ItemData } from '@/types';
+import { loadState, saveState, getItem, initializeItem } from '@/lib/storage';
 import { REVIEW_SCHEDULE } from '@/lib/constants';
 
 export function useAppState() {
-  const [state, setState] = useState<AppState>({ tables: {}, settings: {
+  const [state, setState] = useState<AppState>({ progress: {}, settings: {
     mode: 'multiple',
     timer: false,
     timerDuration: 30,
@@ -34,28 +34,20 @@ export function useAppState() {
     setState(prev => ({ ...prev, settings: { ...prev.settings, ...settings } }));
   }, []);
 
-  const getTableData = useCallback((num: number): TableData => {
-    return getTable(state.tables, num);
-  }, [state.tables]);
+  const getItemData = useCallback((subjectId: string, key: string): ItemData => {
+    return getItem(state.progress, subjectId, key);
+  }, [state.progress]);
 
-  const initTable = useCallback((num: number): TableData => {
-    const t = initializeTable(state.tables, num);
+  const initItem = useCallback((subjectId: string, key: string): ItemData => {
+    const t = initializeItem(state.progress, subjectId, key);
     setState(prev => ({ ...prev }));
     return t;
-  }, [state.tables]);
+  }, [state.progress]);
 
-  const updateTable = useCallback((num: number, updates: Partial<TableData>) => {
+  const markReviewed = useCallback((subjectId: string, key: string) => {
     setState(prev => {
-      const tables = { ...prev.tables };
-      tables[num] = { ...getTable(tables, num), ...updates };
-      return { ...prev, tables };
-    });
-  }, []);
-
-  const markReviewed = useCallback((num: number) => {
-    setState(prev => {
-      const tables = { ...prev.tables };
-      const t = { ...getTable(tables, num) };
+      const progress = { ...prev.progress, [subjectId]: { ...(prev.progress[subjectId] || {}) } };
+      const t = { ...getItem(progress, subjectId, key) };
       if (t.currentStage < REVIEW_SCHEDULE.length - 1) {
         t.reviewHistory = [...t.reviewHistory, new Date().toISOString()];
         t.currentStage++;
@@ -67,39 +59,38 @@ export function useAppState() {
         } else {
           t.nextReview = null;
         }
-        tables[num] = t;
+        progress[subjectId][key] = t;
       }
-      return { ...prev, tables };
+      return { ...prev, progress };
     });
   }, []);
 
-  const recordAnswer = useCallback((num: number, isCorrect: boolean, streak: number, bestStreak: number) => {
+  const recordAnswer = useCallback((subjectId: string, key: string, isCorrect: boolean, streak: number, bestStreak: number) => {
     setState(prev => {
-      const tables = { ...prev.tables };
-      const t = { ...getTable(tables, num) };
+      const progress = { ...prev.progress, [subjectId]: { ...(prev.progress[subjectId] || {}) } };
+      const t = { ...getItem(progress, subjectId, key) };
       t.totalQuestions++;
       if (isCorrect) t.correctAnswers++;
       else t.wrongAnswers++;
       t.accuracy = Math.round(t.correctAnswers / t.totalQuestions * 100);
       if (bestStreak > t.bestStreak) t.bestStreak = bestStreak;
-      tables[num] = t;
-      return { ...prev, tables };
+      progress[subjectId][key] = t;
+      return { ...prev, progress };
     });
   }, []);
 
   const resetAll = useCallback(() => {
-    setState(prev => ({ ...prev, tables: {} }));
+    setState(prev => ({ ...prev, progress: {} }));
   }, []);
 
   return {
     state,
     settings: state.settings,
-    tables: state.tables,
+    progress: state.progress,
     mounted,
     updateSettings,
-    getTableData,
-    initTable,
-    updateTable,
+    getItemData,
+    initItem,
     markReviewed,
     recordAnswer,
     resetAll,

@@ -1,5 +1,5 @@
-import { AppState, TableData, AppSettings } from '@/types';
-import { STORAGE_KEY, TABLES, REVIEW_SCHEDULE } from './constants';
+import { AppState, ItemData, AppSettings } from '@/types';
+import { STORAGE_KEY, REVIEW_SCHEDULE } from './constants';
 
 const defaultSettings: AppSettings = {
   mode: 'multiple',
@@ -20,25 +20,28 @@ export function loadState(): AppState {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved);
+      // Legacy single-subject saves stored `tables` directly; migrate into progress.tables.
+      const progress = parsed.progress || (parsed.tables ? { tables: parsed.tables } : {});
       return {
-        tables: parsed.tables || {},
+        progress,
         settings: { ...defaultSettings, ...parsed.settings },
       };
     }
   } catch {
     // ignore
   }
-  return { tables: {}, settings: { ...defaultSettings } };
+  return { progress: {}, settings: { ...defaultSettings } };
 }
 
 export function saveState(state: AppState): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-export function getTable(tables: Record<number, TableData>, num: number): TableData {
-  if (!tables[num]) {
-    tables[num] = {
-      number: num,
+export function getItem(progress: Record<string, Record<string, ItemData>>, subjectId: string, key: string): ItemData {
+  if (!progress[subjectId]) progress[subjectId] = {};
+  if (!progress[subjectId][key]) {
+    progress[subjectId][key] = {
+      key,
       learnedDate: null,
       reviewHistory: [],
       nextReview: null,
@@ -50,11 +53,11 @@ export function getTable(tables: Record<number, TableData>, num: number): TableD
       bestStreak: 0,
     };
   }
-  return tables[num];
+  return progress[subjectId][key];
 }
 
-export function initializeTable(tables: Record<number, TableData>, num: number): TableData {
-  const t = getTable(tables, num);
+export function initializeItem(progress: Record<string, Record<string, ItemData>>, subjectId: string, key: string): ItemData {
+  const t = getItem(progress, subjectId, key);
   if (!t.learnedDate) {
     const now = new Date().toISOString();
     t.learnedDate = now;

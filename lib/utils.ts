@@ -1,7 +1,7 @@
-import { TableData, StatusInfo, TableStatus } from '@/types';
+import { ItemData, StatusInfo } from '@/types';
 import { REVIEW_SCHEDULE } from './constants';
 
-export function getTableStatus(t: TableData): StatusInfo {
+export function getItemStatus(t: ItemData): StatusInfo {
   if (!t.learnedDate) return { status: 'new', label: 'New', className: '' };
 
   const now = new Date();
@@ -18,16 +18,17 @@ export function getTableStatus(t: TableData): StatusInfo {
   return { status: 'ontrack', label: `In ${diffDays}d`, className: 'completed' };
 }
 
-export function calculateStreak(tables: Record<number, TableData>): number {
+export function calculateStreak(progress: Record<string, Record<string, ItemData>>): number {
   let streak = 0;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const allItems = Object.values(progress).flatMap(subj => Object.values(subj));
 
   for (let i = 0; i < 365; i++) {
     const checkDate = new Date(today);
     checkDate.setDate(checkDate.getDate() - i);
 
-    const hasActivity = Object.values(tables).some(t => {
+    const hasActivity = allItems.some(t => {
       if (!t.learnedDate) return false;
       const ld = new Date(t.learnedDate);
       ld.setHours(0, 0, 0, 0);
@@ -54,44 +55,6 @@ export function daysSince(dateStr: string): number {
   const then = new Date(dateStr);
   const now = new Date();
   return Math.floor((now.getTime() - then.getTime()) / (1000 * 60 * 60 * 24));
-}
-
-export function generateQuestion(tableNums: number[], excludedMultipliers: number[] = []) {
-  const tableNum = tableNums[Math.floor(Math.random() * tableNums.length)];
-  const fullPool = Array.from({ length: 20 }, (_, i) => i + 1);
-  const pool = fullPool.filter(m => !excludedMultipliers.includes(m));
-  const usablePool = pool.length > 0 ? pool : fullPool;
-  const multiplier = usablePool[Math.floor(Math.random() * usablePool.length)];
-  const answer = tableNum * multiplier;
-  return { tableNum, multiplier, answer, text: `${tableNum} \u00d7 ${multiplier}` };
-}
-
-export function generateDistractors(correct: number, tableNum: number, multiplier: number): number[] {
-  const dists = new Set<number>();
-
-  // Common multiplication mistakes
-  dists.add(tableNum * (multiplier + 1));
-  dists.add(tableNum * (multiplier - 1));
-  dists.add((tableNum + 1) * multiplier);
-  dists.add((tableNum - 1) * multiplier);
-  dists.add(correct + tableNum);
-  dists.add(correct - tableNum);
-  dists.add(correct + 10);
-  dists.add(correct - 10);
-
-  // Digit swap (if applicable)
-  const reversed = parseInt(String(correct).split('').reverse().join(''));
-  if (!isNaN(reversed) && reversed !== correct) dists.add(reversed);
-
-  // Off-by-table-number
-  dists.add(correct + 1);
-  dists.add(correct - 1);
-
-  const filtered = Array.from(dists).filter(d => 
-    d !== correct && d > 0 && d < 1000 && d !== tableNum
-  );
-
-  return filtered.sort(() => Math.random() - 0.5).slice(0, 3);
 }
 
 export function playSound(isCorrect: boolean, enabled: boolean): void {

@@ -2,9 +2,15 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { PracticeState, Question, AppSettings } from '@/types';
-import { generateQuestion, generateDistractors, playSound, vibrate } from '@/lib/utils';
+import { getSubject } from '@/lib/subjects';
+import { playSound, vibrate } from '@/lib/utils';
 
-export function usePractice(tableNums: number[], settings: AppSettings, onRecord: (tableNum: number, isCorrect: boolean, streak: number, bestStreak: number) => void) {
+export function usePractice(
+  subjectId: string,
+  itemKeys: string[],
+  settings: AppSettings,
+  onRecord: (itemKey: string, isCorrect: boolean, streak: number, bestStreak: number) => void
+) {
   const [practice, setPractice] = useState<PracticeState | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; type: 'correct' | 'wrong' | '' }>({ text: '', type: '' });
   const [timerPct, setTimerPct] = useState(100);
@@ -21,7 +27,6 @@ export function usePractice(tableNums: number[], settings: AppSettings, onRecord
   const start = useCallback(() => {
     clearTimers();
     const p: PracticeState = {
-      tableNum: tableNums[0],
       correct: 0,
       wrong: 0,
       total: 0,
@@ -36,24 +41,24 @@ export function usePractice(tableNums: number[], settings: AppSettings, onRecord
     setFeedback({ text: '', type: '' });
     setTimerPct(100);
     loadNextQuestion(p);
-  }, [tableNums, clearTimers]);
+  }, [subjectId, itemKeys, clearTimers]);
 
   const loadNextQuestion = useCallback((p?: PracticeState) => {
     const current = p || practice;
     if (!current) return;
 
     clearTimers();
-    const q = generateQuestion(tableNums, settings.excludedMultipliers);
-    const options = [q.answer, ...generateDistractors(q.answer, q.tableNum, q.multiplier)];
-    const shuffled = options.sort(() => Math.random() - 0.5);
+    const subject = getSubject(subjectId);
+    const gen = subject.generateQuestion!(itemKeys, settings);
+    const q: Question = { subjectId, itemKey: gen.itemKey, prompt: gen.prompt, answer: gen.answer, numericAnswer: gen.numericAnswer };
 
     const next: PracticeState = {
       ...current,
       total: current.total + 1,
       currentQuestion: q,
       answered: false,
-      currentOptions: shuffled,
-      correctIndex: shuffled.indexOf(q.answer),
+      currentOptions: gen.options,
+      correctIndex: gen.options.indexOf(gen.answer),
     };
 
     setPractice(next);
@@ -72,20 +77,20 @@ export function usePractice(tableNums: number[], settings: AppSettings, onRecord
         }
       }, 1000);
     }
-  }, [tableNums, settings.excludedMultipliers, practice, settings.timer, settings.timerDuration, clearTimers]);
+  }, [subjectId, itemKeys, practice, settings, clearTimers]);
 
   const handleTimeout = useCallback((p: PracticeState) => {
     if (p.answered) return;
     const next = { ...p, answered: true, wrong: p.wrong + 1, streak: 0 };
     setPractice(next);
     setFeedback({ text: `Time's up! Answer: ${p.currentQuestion?.answer}`, type: 'wrong' });
-    onRecord(p.currentQuestion!.tableNum, false, 0, next.bestStreak);
+    onRecord(p.currentQuestion!.itemKey, false, 0, next.bestStreak);
     playSound(false, settings.sound);
     vibrate([100, 50, 100], settings.vibrate);
     autoRef.current = setTimeout(() => loadNextQuestion(next), settings.autoDelay * 1000);
   }, [settings, onRecord, loadNextQuestion]);
 
-  const submitAnswer = useCallback((answer: number) => {
+  const submitAnswer = useCallback((answer: string) => {
     if (!practice || practice.answered) return;
     clearTimers();
 
@@ -98,8 +103,8 @@ export function usePractice(tableNums: number[], settings: AppSettings, onRecord
       correct: isCorrect ? practice.correct + 1 : practice.correct,
       wrong: !isCorrect ? practice.wrong + 1 : practice.wrong,
       streak: isCorrect ? practice.streak + 1 : 0,
-      bestStreak: isCorrect && practice.streak + 1 > practice.bestStreak 
-        ? practice.streak + 1 
+      bestStreak: isCorrect && practice.streak + 1 > practice.bestStreak
+        ? practice.streak + 1
         : practice.bestStreak,
     };
 
@@ -116,7 +121,7 @@ export function usePractice(tableNums: number[], settings: AppSettings, onRecord
       vibrate([100, 50, 100], settings.vibrate);
     }
 
-    onRecord(practice.currentQuestion!.tableNum, isCorrect, next.streak, next.bestStreak);
+    onRecord(practice.currentQuestion!.itemKey, isCorrect, next.streak, next.bestStreak);
     autoRef.current = setTimeout(() => loadNextQuestion(next), settings.autoDelay * 1000);
   }, [practice, settings, onRecord, loadNextQuestion, clearTimers]);
 

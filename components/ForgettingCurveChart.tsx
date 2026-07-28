@@ -1,12 +1,12 @@
 'use client';
 
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Dot } from 'recharts';
-import { TableData } from '@/types';
+import { ItemData } from '@/types';
 import { REVIEW_SCHEDULE } from '@/lib/constants';
 import { daysSince } from '@/lib/utils';
 
 interface CurveChartProps {
-  table: TableData;
+  table: ItemData;
 }
 
 export default function ForgettingCurveChart({ table }: CurveChartProps) {
