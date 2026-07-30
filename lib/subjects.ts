@@ -26,7 +26,8 @@ export interface SubjectDef {
   getItems: (settings: AppSettings) => string[];
   itemLabel: (key: string) => string;
   generateQuestion: (itemKeys: string[], settings: AppSettings) => GeneratedQuestion;
-  getFlashcard: (itemKey: string) => FlashcardContent;
+  /** Should mirror generateQuestion's prompt/answer shape for the same item — Learning Flashcards study exactly what a Practice Test would ask. */
+  getFlashcard: (itemKey: string, settings: AppSettings) => FlashcardContent;
 }
 
 function buildFlashcardQuestion(cards: FlashcardContent[], itemKeys: string[]): GeneratedQuestion {
@@ -112,10 +113,13 @@ const tablesSubject: SubjectDef = {
       options: buildOptions(String(answer), tablesDistractors(tableNum, multiplier, answer)),
     };
   },
-  getFlashcard: key => {
+  getFlashcard: (key, settings) => {
     const n = Number(key);
-    const rows = Array.from({ length: 12 }, (_, i) => `${n}×${i + 1}=${n * (i + 1)}`).join('   ');
-    return { itemKey: key, prompt: `Table of ${n}`, answer: rows };
+    const fullPool = Array.from({ length: 20 }, (_, i) => i + 1);
+    const pool = fullPool.filter(m => !settings.excludedMultipliers.includes(m));
+    const usablePool = pool.length > 0 ? pool : fullPool;
+    const multiplier = usablePool[Math.floor(Math.random() * usablePool.length)];
+    return { itemKey: key, prompt: `${n} × ${multiplier}`, answer: String(n * multiplier) };
   },
 };
 

@@ -1097,6 +1097,7 @@ export default function MathMaster() {
             <FlashcardView
               subject={subject}
               state={flashcards}
+              settings={settings}
               paceSeconds={settings.flashcardPaceSeconds}
               onFlip={flashFlip}
               onNext={flashNext}
