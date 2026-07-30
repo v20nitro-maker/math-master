@@ -37,12 +37,7 @@ export interface FlashcardState {
   order: string[];
   index: number;
   revealed: boolean;
-  correct: number;
-  wrong: number;
-  total: number;
-  streak: number;
-  bestStreak: number;
-  responseTimes: number[];
+  autoPlay: boolean;
 }
 
 export interface AddersQuestionState {
@@ -69,6 +64,7 @@ export interface AppSettings {
   timer: boolean;
   timerDuration: number;
   autoDelay: number;
+  flashcardPaceSeconds: number;
   sound: boolean;
   vibrate: boolean;
   showCorrect: boolean;

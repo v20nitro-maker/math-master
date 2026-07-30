@@ -1,48 +1,68 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
-import { FlashcardState } from '@/types';
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { FlashcardState, AppSettings } from '@/types';
 
-export function useFlashcards(onRecord: (itemKey: string, isCorrect: boolean, streak: number, bestStreak: number) => void) {
+export function useFlashcards(settings: AppSettings) {
   const [flashcards, setFlashcards] = useState<FlashcardState | null>(null);
-  const cardStartRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }, []);
 
   const start = useCallback((itemKeys: string[], shuffle: boolean) => {
     const order = shuffle ? [...itemKeys].sort(() => Math.random() - 0.5) : [...itemKeys];
-    cardStartRef.current = Date.now();
-    setFlashcards({ order, index: 0, revealed: false, correct: 0, wrong: 0, total: 0, streak: 0, bestStreak: 0, responseTimes: [] });
+    setFlashcards({ order, index: 0, revealed: false, autoPlay: false });
   }, []);
 
   const reveal = useCallback(() => {
-    setFlashcards(prev => (prev ? { ...prev, revealed: true } : prev));
+    setFlashcards(prev => (prev && !prev.revealed ? { ...prev, revealed: true } : prev));
   }, []);
 
-  const rate = useCallback((isCorrect: boolean) => {
+  const next = useCallback(() => {
     setFlashcards(prev => {
-      if (!prev || !prev.revealed) return prev;
-      const itemKey = prev.order[prev.index];
-      const streak = isCorrect ? prev.streak + 1 : 0;
-      const bestStreak = streak > prev.bestStreak ? streak : prev.bestStreak;
-      const responseMs = Date.now() - cardStartRef.current;
-      onRecord(itemKey, isCorrect, streak, bestStreak);
-      cardStartRef.current = Date.now();
-      return {
-        ...prev,
-        correct: isCorrect ? prev.correct + 1 : prev.correct,
-        wrong: !isCorrect ? prev.wrong + 1 : prev.wrong,
-        total: prev.total + 1,
-        streak,
-        bestStreak,
-        index: prev.index + 1,
-        revealed: false,
-        responseTimes: [...prev.responseTimes, responseMs],
-      };
+      if (!prev || prev.index + 1 >= prev.order.length) return prev;
+      return { ...prev, index: prev.index + 1, revealed: false };
     });
-  }, [onRecord]);
+  }, []);
+
+  const prev = useCallback(() => {
+    setFlashcards(p => (p && p.index > 0 ? { ...p, index: p.index - 1, revealed: false } : p));
+  }, []);
+
+  const toggleAutoPlay = useCallback(() => {
+    setFlashcards(p => (p ? { ...p, autoPlay: !p.autoPlay } : p));
+  }, []);
 
   const stop = useCallback(() => {
+    clearTimer();
     setFlashcards(null);
-  }, []);
+  }, [clearTimer]);
 
-  return { flashcards, start, reveal, rate, stop };
+  // Auto-play: reveal the answer after one pace interval, then advance to the
+  // next card after another — a hands-free, user-controlled-speed slideshow.
+  useEffect(() => {
+    if (!flashcards || !flashcards.autoPlay) return;
+    clearTimer();
+    const isLastCard = flashcards.index >= flashcards.order.length - 1;
+    if (flashcards.revealed && isLastCard) return;
+
+    timerRef.current = setTimeout(() => {
+      setFlashcards(prev => {
+        if (!prev || !prev.autoPlay) return prev;
+        if (!prev.revealed) return { ...prev, revealed: true };
+        if (prev.index + 1 >= prev.order.length) return { ...prev, autoPlay: false };
+        return { ...prev, index: prev.index + 1, revealed: false };
+      });
+    }, settings.flashcardPaceSeconds * 1000);
+
+    return clearTimer;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flashcards?.autoPlay, flashcards?.index, flashcards?.revealed, settings.flashcardPaceSeconds]);
+
+  useEffect(() => clearTimer, [clearTimer]);
+
+  return { flashcards, start, reveal, next, prev, toggleAutoPlay, stop };
 }

@@ -21,6 +21,7 @@ const config: Config = {
         'shake': 'shake 0.4s ease',
         'pop': 'pop 0.4s ease',
         'pulse-ring': 'pulseRing 2s infinite',
+        'flashcard-pace': 'flashcardPace linear forwards',
       },
       keyframes: {
         fadeIn: { from: { opacity: '0' }, to: { opacity: '1' } },
@@ -28,6 +29,7 @@ const config: Config = {
         shake: { '0%,100%': { transform: 'translateX(0)' }, '25%': { transform: 'translateX(-10px)' }, '75%': { transform: 'translateX(10px)' } },
         pop: { '0%': { transform: 'scale(1)' }, '50%': { transform: 'scale(1.1)' }, '100%': { transform: 'scale(1)' } },
         pulseRing: { '0%,100%': { boxShadow: '0 0 0 0 rgba(59,130,246,0.4)' }, '50%': { boxShadow: '0 0 0 8px rgba(59,130,246,0)' } },
+        flashcardPace: { from: { width: '0%' }, to: { width: '100%' } },
       },
     },
   },

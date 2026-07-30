@@ -6,6 +6,7 @@ export const defaultSettings: AppSettings = {
   timer: false,
   timerDuration: 30,
   autoDelay: 1.5,
+  flashcardPaceSeconds: 5,
   sound: false,
   vibrate: false,
   showCorrect: true,

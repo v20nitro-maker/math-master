@@ -5,7 +5,7 @@ import { AppSettings } from '@/types';
 import { RANK_TIERS, computeRank } from '@/lib/gamification';
 import {
   X, Volume2, VolumeX, Moon, Sun, Trash2, Clock, ChevronRight, AlertTriangle,
-  Zap, Shuffle, Eye, Type, MousePointer, Bell, AlarmClock,
+  Zap, Shuffle, Eye, Type, MousePointer, Bell, AlarmClock, Layers,
 } from 'lucide-react';
 
 interface SettingsDrawerProps {
@@ -148,6 +148,7 @@ export default function SettingsDrawer({
             <ToggleRow
               icon={<Clock className="w-5 h-5 text-slate-400" />}
               label="Enable Timer"
+              description="Response time limit for practice tests"
               checked={settings.timer}
               onChange={() => updateSettings({ timer: !settings.timer })}
             />
@@ -169,7 +170,7 @@ export default function SettingsDrawer({
 
           <Section title="Auto Advance">
             <div className="flex justify-between text-sm font-medium mb-2">
-              <span>Delay after answer</span>
+              <span>Delay after a wrong answer</span>
               <span className="text-primary-500 font-bold">{settings.autoDelay}s</span>
             </div>
             <input
@@ -178,6 +179,28 @@ export default function SettingsDrawer({
               onChange={(e) => updateSettings({ autoDelay: parseFloat(e.target.value) })}
               className="w-full h-2 bg-slate-200 dark:bg-slate-600 rounded-lg appearance-none cursor-pointer accent-primary-500"
             />
+            <p className="text-xs text-slate-400 mt-2">
+              Correct answers move on instantly. This only controls the pause after a wrong answer or timeout, so you have time to read the correct answer.
+            </p>
+          </Section>
+
+          <Section title="Flashcard Pace">
+            <div className="flex items-center justify-between py-1 mb-1">
+              <div className="flex items-center gap-3">
+                <Layers className="w-5 h-5 text-slate-400" />
+                <span className="font-medium">Auto-play speed</span>
+              </div>
+              <span className="text-primary-500 font-bold">{settings.flashcardPaceSeconds}s</span>
+            </div>
+            <input
+              type="range" min="2" max="20" step="1"
+              value={settings.flashcardPaceSeconds}
+              onChange={(e) => updateSettings({ flashcardPaceSeconds: parseInt(e.target.value) })}
+              className="w-full h-2 bg-slate-200 dark:bg-slate-600 rounded-lg appearance-none cursor-pointer accent-primary-500"
+            />
+            <p className="text-xs text-slate-400 mt-2">
+              How long each Learning Flashcard stays on screen before it flips, and before auto-play moves to the next card. Tap the play button during a flashcard session to start auto-play at this pace.
+            </p>
           </Section>
 
           <Section title="Notifications">
