@@ -17,8 +17,8 @@ export function useFlashcards(settings: AppSettings) {
     setFlashcards({ order, index: 0, revealed: false, autoPlay: false });
   }, []);
 
-  const reveal = useCallback(() => {
-    setFlashcards(prev => (prev && !prev.revealed ? { ...prev, revealed: true } : prev));
+  const flip = useCallback(() => {
+    setFlashcards(prev => (prev ? { ...prev, revealed: !prev.revealed } : prev));
   }, []);
 
   const next = useCallback(() => {
@@ -64,5 +64,5 @@ export function useFlashcards(settings: AppSettings) {
 
   useEffect(() => clearTimer, [clearTimer]);
 
-  return { flashcards, start, reveal, next, prev, toggleAutoPlay, stop };
+  return { flashcards, start, flip, next, prev, toggleAutoPlay, stop };
 }

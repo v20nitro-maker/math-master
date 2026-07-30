@@ -190,7 +190,7 @@ export default function MathMaster() {
     pause: quizPause, resume: quizResume,
   } = usePractice(generateFn, settings, handleRecord);
 
-  const { flashcards, start: flashStart, reveal, next: flashNext, prev: flashPrev, toggleAutoPlay: flashToggleAutoPlay, stop: flashStop } = useFlashcards(settings);
+  const { flashcards, start: flashStart, flip: flashFlip, next: flashNext, prev: flashPrev, toggleAutoPlay: flashToggleAutoPlay, stop: flashStop } = useFlashcards(settings);
 
   const {
     adders, feedback: addersFeedback, timerPct: addersTimerPct, start: addersStart,
@@ -1046,7 +1046,7 @@ export default function MathMaster() {
               subject={subject}
               state={flashcards}
               paceSeconds={settings.flashcardPaceSeconds}
-              onReveal={reveal}
+              onFlip={flashFlip}
               onNext={flashNext}
               onPrev={flashPrev}
               onToggleAutoPlay={flashToggleAutoPlay}
