@@ -19,7 +19,7 @@ import SettingsDrawer from '@/components/SettingsDrawer';
 import RankStone from '@/components/RankStone';
 import RankPath from '@/components/RankPath';
 import PerformanceGraph from '@/components/PerformanceGraph';
-import { REVIEW_SCHEDULE, TABLE_RANGE_OPTIONS, APP_VERSION } from '@/lib/constants';
+import { REVIEW_SCHEDULE, TABLE_RANGE_OPTIONS, APP_VERSION, ADDERS_TEST_SUBJECT, MIXED_TEST_SUBJECT } from '@/lib/constants';
 import { getItemStatus, calculateStreak, formatDate, formatDateTime, daysSince } from '@/lib/utils';
 import { SUBJECTS, getSubject } from '@/lib/subjects';
 import { AddersOp, ADDERS_OP_LABELS, ADDERS_OP_SYMBOLS } from '@/lib/adders';
@@ -33,9 +33,6 @@ type Page =
   | 'dashboard' | 'browse' | 'subject' | 'adders-config' | 'active' | 'results'
   | 'log' | 'curve' | 'items-folder' | 'item-detail' | 'review' | 'rank-path';
 type ActiveKind = 'quiz' | 'flashcard' | 'adders';
-
-const ADDERS_TEST_SUBJECT = 'adders';
-const MIXED_TEST_SUBJECT = 'mixed';
 
 const LOG_VISIBLE_COUNT = 6;
 

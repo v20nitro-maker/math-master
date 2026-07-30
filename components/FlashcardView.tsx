@@ -48,6 +48,7 @@ export default function FlashcardView({ subject, state, settings, paceSeconds, o
         onClick={onFlip}
       >
         <div
+          key={state.index}
           className="relative w-full min-h-[180px] transition-transform duration-[600ms] [transition-timing-function:cubic-bezier(0.4,0,0.2,1)] [transform-style:preserve-3d]"
           style={{ transform: state.revealed ? 'rotateY(-180deg)' : 'rotateY(0deg)' }}
         >
