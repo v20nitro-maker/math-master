@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useAppState } from '@/hooks/useAppState';
 import { usePractice, GeneratedQuestion } from '@/hooks/usePractice';
 import { useFlashcards } from '@/hooks/useFlashcards';
@@ -57,6 +57,12 @@ export default function MathMaster() {
   const [pageStack, setPageStack] = useState<Page[]>(['dashboard']);
   const page = pageStack[pageStack.length - 1];
   const rootPage = pageStack[0];
+
+  // Browser/phone back-button parity: one history entry per stack depth
+  // beyond the root, reconciled after every pageStack change (see effects
+  // below), so a hardware/gesture back press mirrors the in-app back arrow.
+  const historyDepthRef = useRef(0);
+  const suppressedPopsRef = useRef(0);
 
   const [subjectId, setSubjectId] = useState<string>('tables');
   const [subjectMode, setSubjectMode] = useState<'quiz' | 'flashcard'>('quiz');
@@ -320,6 +326,52 @@ export default function MathMaster() {
       }
     }
   }, [activeKind, quizStop, practice, flashStop, adders, addersStop, replacePage, goBack, recordTest, subjectId, isMixedMode, sessionCompromised]);
+
+  // Establish a clean baseline history entry once, on first mount.
+  useEffect(() => {
+    if (!mounted) return;
+    window.history.replaceState({ mmDepth: 0 }, '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted]);
+
+  // A genuine hardware/gesture back press consumes one real history entry —
+  // mirror whatever the in-app back arrow would do for the page being left.
+  // Pops we triggered ourselves (via history.go, below) are counted in
+  // suppressedPopsRef and just bookkept, not re-acted on.
+  useEffect(() => {
+    const onPopState = () => {
+      if (suppressedPopsRef.current > 0) {
+        suppressedPopsRef.current -= 1;
+        historyDepthRef.current -= 1;
+        return;
+      }
+      historyDepthRef.current -= 1;
+      if (page === 'active') stopActiveSession();
+      else goBack();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [page, stopActiveSession, goBack]);
+
+  // Keep real history depth matched to pageStack depth after any change,
+  // however it happened — an in-app back tap, forward navigation, or a
+  // same-depth swap like an active session resolving into its results page.
+  useEffect(() => {
+    if (!mounted) return;
+    const targetDepth = pageStack.length - 1;
+    const diff = targetDepth - historyDepthRef.current;
+    if (diff > 0) {
+      for (let i = 0; i < diff; i++) {
+        window.history.pushState({ mmDepth: historyDepthRef.current + i + 1 }, '');
+      }
+      historyDepthRef.current = targetDepth;
+    } else if (diff < 0) {
+      suppressedPopsRef.current += -diff;
+      window.history.go(diff);
+    } else {
+      window.history.replaceState({ mmDepth: targetDepth }, '');
+    }
+  }, [pageStack, mounted]);
 
   const handleOptionClick = useCallback((idx: number) => {
     if (!practice) return;
