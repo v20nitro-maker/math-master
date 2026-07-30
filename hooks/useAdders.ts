@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { AddersState, AppSettings } from '@/types';
 import { AddersOp, generateAddersQuestion } from '@/lib/adders';
 import { playSound, vibrate } from '@/lib/utils';
+import { FAST_ADVANCE_MS } from '@/lib/constants';
 
 export function useAdders(operations: AddersOp[], operandDigits: number[], settings: AppSettings) {
   const [state, setState] = useState<AddersState | null>(null);
@@ -144,7 +145,8 @@ export function useAdders(operations: AddersOp[], operandDigits: number[], setti
         playSound(false, settings.sound);
         vibrate([100, 50, 100], settings.vibrate);
       }
-      autoRef.current = setTimeout(() => loadNextQuestion(next), settings.autoDelay * 1000);
+      const delay = isCorrect ? FAST_ADVANCE_MS : settings.autoDelay * 1000;
+      autoRef.current = setTimeout(() => loadNextQuestion(next), delay);
       return next;
     });
   }, [settings, loadNextQuestion, clearTimers]);

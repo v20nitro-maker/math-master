@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { PracticeState, Question, AppSettings } from '@/types';
 import { playSound, vibrate } from '@/lib/utils';
+import { FAST_ADVANCE_MS } from '@/lib/constants';
 
 export interface GeneratedQuestion {
   subjectId: string;
@@ -182,7 +183,8 @@ export function usePractice(
     }
 
     onRecord(practice.currentQuestion!.subjectId, practice.currentQuestion!.itemKey, isCorrect, next.streak, next.bestStreak);
-    autoRef.current = setTimeout(() => loadNextQuestion(next), settings.autoDelay * 1000);
+    const delay = isCorrect ? FAST_ADVANCE_MS : settings.autoDelay * 1000;
+    autoRef.current = setTimeout(() => loadNextQuestion(next), delay);
   }, [practice, settings, onRecord, loadNextQuestion, clearTimers]);
 
   const stop = useCallback(() => {

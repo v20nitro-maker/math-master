@@ -20,12 +20,28 @@ export interface SubjectDef {
   id: string;
   label: string;
   description: string;
+  /** Which mode ('quiz' = Practice Test, 'flashcard' = Learning Flashcards) opens by default — every subject supports both. */
   kind: SubjectKind;
   hasRangeToggle?: boolean;
   getItems: (settings: AppSettings) => string[];
   itemLabel: (key: string) => string;
-  generateQuestion?: (itemKeys: string[], settings: AppSettings) => GeneratedQuestion;
-  getFlashcard?: (itemKey: string) => FlashcardContent;
+  generateQuestion: (itemKeys: string[], settings: AppSettings) => GeneratedQuestion;
+  getFlashcard: (itemKey: string) => FlashcardContent;
+}
+
+function buildFlashcardQuestion(cards: FlashcardContent[], itemKeys: string[]): GeneratedQuestion {
+  const key = itemKeys[Math.floor(Math.random() * itemKeys.length)];
+  const card = cards.find(c => c.itemKey === key) || cards[0];
+  const distractorPool = Array.from(new Set(
+    cards.filter(c => c.itemKey !== card.itemKey && c.answer !== card.answer).map(c => c.answer)
+  ));
+  const distractors = shuffle(distractorPool).slice(0, 3);
+  return {
+    itemKey: card.itemKey,
+    prompt: card.prompt,
+    answer: card.answer,
+    options: buildOptions(card.answer, distractors),
+  };
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -96,6 +112,11 @@ const tablesSubject: SubjectDef = {
       options: buildOptions(String(answer), tablesDistractors(tableNum, multiplier, answer)),
     };
   },
+  getFlashcard: key => {
+    const n = Number(key);
+    const rows = Array.from({ length: 12 }, (_, i) => `${n}×${i + 1}=${n * (i + 1)}`).join('   ');
+    return { itemKey: key, prompt: `Table of ${n}`, answer: rows };
+  },
 };
 
 const squaresSubject: SubjectDef = {
@@ -115,6 +136,10 @@ const squaresSubject: SubjectDef = {
       numericAnswer: answer,
       options: buildOptions(String(answer), numericDistractors(answer)),
     };
+  },
+  getFlashcard: key => {
+    const n = Number(key);
+    return { itemKey: key, prompt: `${n}²`, answer: String(n * n) };
   },
 };
 
@@ -136,6 +161,10 @@ const cubesSubject: SubjectDef = {
       options: buildOptions(String(answer), numericDistractors(answer)),
     };
   },
+  getFlashcard: key => {
+    const n = Number(key);
+    return { itemKey: key, prompt: `${n}³`, answer: String(n * n * n) };
+  },
 };
 
 const sqrootsSubject: SubjectDef = {
@@ -156,6 +185,10 @@ const sqrootsSubject: SubjectDef = {
       options: buildOptions(String(n), numericDistractors(n)),
     };
   },
+  getFlashcard: key => {
+    const n = Number(key);
+    return { itemKey: key, prompt: `√${n * n}`, answer: String(n) };
+  },
 };
 
 const cbrootsSubject: SubjectDef = {
@@ -175,6 +208,10 @@ const cbrootsSubject: SubjectDef = {
       numericAnswer: n,
       options: buildOptions(String(n), numericDistractors(n)),
     };
+  },
+  getFlashcard: key => {
+    const n = Number(key);
+    return { itemKey: key, prompt: `∛${n ** 3}`, answer: String(n) };
   },
 };
 
@@ -205,6 +242,10 @@ const primesSubject: SubjectDef = {
       numericAnswer: answer,
       options: buildOptions(String(answer), distractors),
     };
+  },
+  getFlashcard: key => {
+    const n = Number(key);
+    return { itemKey: key, prompt: `Smallest prime factor of ${n}`, answer: String(smallestPrimeFactor(n)) };
   },
 };
 
@@ -246,6 +287,10 @@ const trigSubject: SubjectDef = {
       options: buildOptions(answer, distractors),
     };
   },
+  getFlashcard: key => {
+    const { func, angle } = parseTrigKey(key);
+    return { itemKey: key, prompt: `${func} ${angle}°`, answer: TRIG_VALUES[key] };
+  },
 };
 
 const IDENTITY_CARDS: FlashcardContent[] = [
@@ -268,6 +313,7 @@ const identitiesSubject: SubjectDef = {
   kind: 'flashcard',
   getItems: () => IDENTITY_CARDS.map(c => c.itemKey),
   itemLabel: key => IDENTITY_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  generateQuestion: itemKeys => buildFlashcardQuestion(IDENTITY_CARDS, itemKeys),
   getFlashcard: key => IDENTITY_CARDS.find(c => c.itemKey === key)!,
 };
 
@@ -293,6 +339,7 @@ const geometrySubject: SubjectDef = {
   kind: 'flashcard',
   getItems: () => GEOMETRY_CARDS.map(c => c.itemKey),
   itemLabel: key => GEOMETRY_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  generateQuestion: itemKeys => buildFlashcardQuestion(GEOMETRY_CARDS, itemKeys),
   getFlashcard: key => GEOMETRY_CARDS.find(c => c.itemKey === key)!,
 };
 
@@ -336,6 +383,7 @@ const logsSubject: SubjectDef = {
   kind: 'flashcard',
   getItems: () => LOG_CARDS.map(c => c.itemKey),
   itemLabel: key => LOG_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  generateQuestion: itemKeys => buildFlashcardQuestion(LOG_CARDS, itemKeys),
   getFlashcard: key => LOG_CARDS.find(c => c.itemKey === key)!,
 };
 
@@ -379,6 +427,7 @@ const derivativesSubject: SubjectDef = {
   kind: 'flashcard',
   getItems: () => DERIVATIVE_CARDS.map(c => c.itemKey),
   itemLabel: key => DERIVATIVE_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  generateQuestion: itemKeys => buildFlashcardQuestion(DERIVATIVE_CARDS, itemKeys),
   getFlashcard: key => DERIVATIVE_CARDS.find(c => c.itemKey === key)!,
 };
 
@@ -408,6 +457,7 @@ const probabilitySubject: SubjectDef = {
   kind: 'flashcard',
   getItems: () => PROBABILITY_CARDS.map(c => c.itemKey),
   itemLabel: key => PROBABILITY_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  generateQuestion: itemKeys => buildFlashcardQuestion(PROBABILITY_CARDS, itemKeys),
   getFlashcard: key => PROBABILITY_CARDS.find(c => c.itemKey === key)!,
 };
 
@@ -435,6 +485,7 @@ const matricesSubject: SubjectDef = {
   kind: 'flashcard',
   getItems: () => MATRICES_CARDS.map(c => c.itemKey),
   itemLabel: key => MATRICES_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  generateQuestion: itemKeys => buildFlashcardQuestion(MATRICES_CARDS, itemKeys),
   getFlashcard: key => MATRICES_CARDS.find(c => c.itemKey === key)!,
 };
 

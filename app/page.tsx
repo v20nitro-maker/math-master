@@ -59,6 +59,7 @@ export default function MathMaster() {
   const rootPage = pageStack[0];
 
   const [subjectId, setSubjectId] = useState<string>('tables');
+  const [subjectMode, setSubjectMode] = useState<'quiz' | 'flashcard'>('quiz');
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [customSelect, setCustomSelect] = useState(false);
   const [activeKind, setActiveKind] = useState<ActiveKind>('quiz');
@@ -175,7 +176,6 @@ export default function MathMaster() {
   });
 
   const mixedPool: MixedPoolEntry[] = subjectSummaries
-    .filter(s => s.subject.kind === 'quiz')
     .flatMap(s => s.learnedKeys.map(key => ({ subjectId: s.subject.id, key })));
 
   const generateFn = useCallback((): GeneratedQuestion => {
@@ -190,10 +190,7 @@ export default function MathMaster() {
     pause: quizPause, resume: quizResume,
   } = usePractice(generateFn, settings, handleRecord);
 
-  const handleFlashRecord = useCallback((itemKey: string, isCorrect: boolean, streak: number, bestStreak: number) => {
-    recordAnswer(subjectId, itemKey, isCorrect, streak, bestStreak);
-  }, [subjectId, recordAnswer]);
-  const { flashcards, start: flashStart, reveal, rate, stop: flashStop } = useFlashcards(handleFlashRecord);
+  const { flashcards, start: flashStart, reveal, next: flashNext, prev: flashPrev, toggleAutoPlay: flashToggleAutoPlay, stop: flashStop } = useFlashcards(settings);
 
   const {
     adders, feedback: addersFeedback, timerPct: addersTimerPct, start: addersStart,
@@ -202,6 +199,7 @@ export default function MathMaster() {
 
   const openSubject = useCallback((id: string) => {
     setSubjectId(id);
+    setSubjectMode(getSubject(id).kind);
     setSelectedItems([]);
     setCustomSelect(false);
     navigate('subject');
@@ -282,12 +280,12 @@ export default function MathMaster() {
 
   useEffect(() => {
     if (!pendingReviewStart || subjectId !== pendingReviewStart) return;
-    const subj = getSubject(subjectId);
-    if (subj.kind === 'quiz') startQuizSession();
-    else startFlashcardSession();
+    // Spaced-repetition review is always a scored Practice Test — Learning
+    // Flashcards don't record results, so they can't drive the review schedule.
+    startQuizSession();
     navigate('active');
     setPendingReviewStart(null);
-  }, [pendingReviewStart, subjectId, startQuizSession, startFlashcardSession, navigate]);
+  }, [pendingReviewStart, subjectId, startQuizSession, navigate]);
 
   const stopActiveSession = useCallback(() => {
     const discarded = sessionCompromised;
@@ -306,15 +304,9 @@ export default function MathMaster() {
         goBack();
       }
     } else if (activeKind === 'flashcard') {
-      if (flashcards && flashcards.total > 0) {
-        if (!discarded) {
-          recordTest({ subjectId, kind: 'flashcard', correct: flashcards.correct, wrong: flashcards.wrong, total: flashcards.total, responseTimes: flashcards.responseTimes });
-        }
-        setLastTestDiscarded(discarded);
-        replacePage('results');
-      } else {
-        goBack();
-      }
+      // Learning Flashcards are study-only — nothing is scored or recorded, just stop and go back.
+      flashStop();
+      goBack();
     } else {
       addersStop();
       if (adders && adders.total > 0) {
@@ -327,17 +319,7 @@ export default function MathMaster() {
         goBack();
       }
     }
-  }, [activeKind, quizStop, practice, flashcards, adders, addersStop, replacePage, goBack, recordTest, subjectId, isMixedMode, sessionCompromised]);
-
-  useEffect(() => {
-    if (page === 'active' && activeKind === 'flashcard' && flashcards && flashcards.order.length > 0 && flashcards.index >= flashcards.order.length) {
-      if (!sessionCompromised) {
-        recordTest({ subjectId, kind: 'flashcard', correct: flashcards.correct, wrong: flashcards.wrong, total: flashcards.total, responseTimes: flashcards.responseTimes });
-      }
-      setLastTestDiscarded(sessionCompromised);
-      replacePage('results');
-    }
-  }, [page, activeKind, flashcards, replacePage, recordTest, subjectId, sessionCompromised]);
+  }, [activeKind, quizStop, practice, flashStop, adders, addersStop, replacePage, goBack, recordTest, subjectId, isMixedMode, sessionCompromised]);
 
   const handleOptionClick = useCallback((idx: number) => {
     if (!practice) return;
@@ -811,8 +793,29 @@ export default function MathMaster() {
           <div className="animate-fade-in">
             <TopBar title={subject.label} subtitle={subject.description} onBack={goBack} />
 
+            <div className="flex gap-2 mb-4 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              <button
+                onClick={() => setSubjectMode('quiz')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                  subjectMode === 'quiz' ? 'bg-white dark:bg-slate-700 text-primary-500 shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <FileText className="w-4 h-4" />
+                Practice Test
+              </button>
+              <button
+                onClick={() => setSubjectMode('flashcard')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                  subjectMode === 'flashcard' ? 'bg-white dark:bg-slate-700 text-primary-500 shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Layers className="w-4 h-4" />
+                Learning Flashcards
+              </button>
+            </div>
+
             <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm mb-6">
-              {subject.kind === 'quiz' ? (
+              {subjectMode === 'quiz' ? (
                 <>
                   <div className="flex justify-between items-center mb-1">
                     <span className="font-semibold text-sm">
@@ -869,10 +872,10 @@ export default function MathMaster() {
                     disabled={customSelect && selectedItems.length === 0}
                     className="w-full mt-6 bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors active:scale-[0.98] disabled:opacity-40"
                   >
-                    Start Practice {customSelect ? `(${selectedItems.length})` : `(All ${subjectItems.length})`}
+                    Start Practice Test {customSelect ? `(${selectedItems.length})` : `(All ${subjectItems.length})`}
                   </button>
                   <p className="text-xs text-slate-400 mt-3 text-center">
-                    Practicing doesn't mark facts as learned — use Customize Selection to add them to your learning log.
+                    Scored and timed — practicing doesn't mark facts as learned, use Customize Selection to add them to your learning log.
                   </p>
                 </>
               ) : (
@@ -914,10 +917,10 @@ export default function MathMaster() {
                     disabled={customSelect && selectedItems.length === 0}
                     className="w-full mt-6 bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors active:scale-[0.98] disabled:opacity-40"
                   >
-                    Start Flashcards {customSelect ? `(${selectedItems.length})` : `(All ${subjectItems.length})`}
+                    Start Learning {customSelect ? `(${selectedItems.length})` : `(All ${subjectItems.length})`}
                   </button>
                   <p className="text-xs text-slate-400 mt-3 text-center">
-                    Practicing doesn't mark facts as learned — use Customize Selection to add them to your learning log.
+                    Just for studying — nothing is scored here. Use Customize Selection to mark facts as learned.
                   </p>
                 </>
               )}
@@ -1027,28 +1030,26 @@ export default function MathMaster() {
         )}
 
         {/* ACTIVE FLASHCARDS */}
-        {page === 'active' && activeKind === 'flashcard' && flashcards && flashcards.index < flashcards.order.length && (
+        {page === 'active' && activeKind === 'flashcard' && flashcards && (
           <div className="animate-fade-in">
-            <TopBar title={subject.label} onBack={stopActiveSession} />
+            <TopBar title={`${subject.label} · Learning`} subtitle="Study at your own pace — nothing here is scored" onBack={stopActiveSession} />
 
-            <div className="grid grid-cols-3 gap-2 mb-4">
-              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 text-center border border-slate-100 dark:border-slate-700">
-                <div className="text-lg font-bold text-success">{flashcards.correct}</div>
-                <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Got It</div>
-              </div>
-              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 text-center border border-slate-100 dark:border-slate-700">
-                <div className="text-lg font-bold text-danger">{flashcards.wrong}</div>
-                <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Missed</div>
-              </div>
-              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 text-center border border-slate-100 dark:border-slate-700">
-                <div className="text-lg font-bold text-primary-500">
-                  {flashcards.total > 0 ? Math.round(flashcards.correct / flashcards.total * 100) : 0}%
-                </div>
-                <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Accuracy</div>
-              </div>
+            <div className="h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden mb-4">
+              <div
+                className="h-full bg-primary-500 rounded-full transition-all duration-300"
+                style={{ width: `${((flashcards.index + 1) / flashcards.order.length) * 100}%` }}
+              />
             </div>
 
-            <FlashcardView subject={subject} state={flashcards} onReveal={reveal} onRate={rate} />
+            <FlashcardView
+              subject={subject}
+              state={flashcards}
+              paceSeconds={settings.flashcardPaceSeconds}
+              onReveal={reveal}
+              onNext={flashNext}
+              onPrev={flashPrev}
+              onToggleAutoPlay={flashToggleAutoPlay}
+            />
           </div>
         )}
 
@@ -1135,12 +1136,10 @@ export default function MathMaster() {
           </div>
         )}
 
-        {/* RESULTS */}
-        {page === 'results' && (practice || flashcards || adders) && (() => {
+        {/* RESULTS (Practice Test / Quick Math Drill only — Learning Flashcards aren't scored) */}
+        {page === 'results' && (practice || adders) && (() => {
           const stats = activeKind === 'quiz'
             ? { correct: practice!.correct, wrong: practice!.wrong, total: practice!.total, bestStreak: practice!.bestStreak }
-            : activeKind === 'flashcard'
-            ? { correct: flashcards!.correct, wrong: flashcards!.wrong, total: flashcards!.total, bestStreak: flashcards!.bestStreak }
             : { correct: adders!.correct, wrong: adders!.wrong, total: adders!.total, bestStreak: adders!.bestStreak };
           const acc = stats.total > 0 ? Math.round(stats.correct / stats.total * 100) : 0;
           const color = acc >= 80 ? 'text-success' : acc >= 50 ? 'text-warning' : 'text-danger';
@@ -1192,7 +1191,6 @@ export default function MathMaster() {
                   <button
                     onClick={() => {
                       if (activeKind === 'quiz') { if (isMixedMode) startMixedSession(); else startQuizSession(); }
-                      else if (activeKind === 'flashcard') startFlashcardSession();
                       else startAddersSession();
                       replacePage('active');
                     }}
