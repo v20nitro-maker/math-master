@@ -19,7 +19,7 @@ import SettingsDrawer from '@/components/SettingsDrawer';
 import RankStone from '@/components/RankStone';
 import RankPath from '@/components/RankPath';
 import PerformanceGraph from '@/components/PerformanceGraph';
-import { REVIEW_SCHEDULE, TABLE_RANGE_OPTIONS } from '@/lib/constants';
+import { REVIEW_SCHEDULE, TABLE_RANGE_OPTIONS, APP_VERSION } from '@/lib/constants';
 import { getItemStatus, calculateStreak, formatDate, formatDateTime, daysSince } from '@/lib/utils';
 import { SUBJECTS, getSubject } from '@/lib/subjects';
 import { AddersOp, ADDERS_OP_LABELS, ADDERS_OP_SYMBOLS } from '@/lib/adders';
@@ -471,6 +471,7 @@ export default function MathMaster() {
               title={`${greeting.timeOfDay}, ${greeting.showPrefix ? 'Mr. ' : ''}${greeting.name}`}
               subtitle={greeting.subtitle}
               onMenu={() => setSettingsOpen(true)}
+              versionLabel={`v${APP_VERSION}`}
             />
 
             <RankStone rankInfo={rankInfo} points={gamification.points} streak={streak} />
