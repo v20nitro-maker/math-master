@@ -78,7 +78,7 @@ export function useAppState() {
         ? Math.round(input.responseTimes.reduce((a, b) => a + b, 0) / input.responseTimes.length)
         : 0;
       const { grade, combined } = gradeTest(accuracy, avgResponseMs);
-      const pointsEarned = computeTestPoints(input.correct, input.wrong, grade);
+      const pointsEarned = computeTestPoints(grade, accuracy);
       const record: TestRecord = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         date: new Date().toISOString(),

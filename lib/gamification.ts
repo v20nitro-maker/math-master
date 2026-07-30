@@ -23,23 +23,21 @@ export function gradeTest(accuracy: number, avgResponseMs: number): GradeResult 
   return { grade, accuracyScore: accuracy, speedScore, combined };
 }
 
-const GRADE_MULTIPLIER: Record<Grade, number> = { S: 2, A: 1.5, B: 1.2, C: 1, D: 0.7, E: 0.4 };
+/** Points awarded per completed test, capped at 5 regardless of test length. */
+const GRADE_POINTS: Record<Grade, number> = { S: 5, A: 4, B: 3, C: 2, D: 1, E: 0 };
 
-/** Highest possible per-question value (S grade: 10 × 2.0). The wrong-answer
- *  penalty is set above this so a single mistake can never be offset by a
- *  single correct answer, no matter how well the rest of the test went. */
-const WRONG_PENALTY = 25;
+/** Worst-case penalty for a single test — a completely missed test (0% accuracy) loses 10. */
+const MAX_TEST_PENALTY = 10;
 
 /**
- * Ruthless by design: correct answers are scaled by how well the test was
- * graded overall, but wrong answers cost a flat, un-scaled penalty that
- * exceeds the best-case correct value — a fast, high-accuracy test earns
- * well; a sloppy one nets negative fast.
+ * Points are capped per test, not per question: a perfect, fast test earns at
+ * most 5. Penalty scales with how wrong the test was — up to 10 at 0%
+ * accuracy — so a bad test still nets negative, but never runs away.
  */
-export function computeTestPoints(correct: number, wrong: number, grade: Grade): number {
-  const gained = correct * 10 * GRADE_MULTIPLIER[grade];
-  const lost = wrong * WRONG_PENALTY;
-  return Math.round(gained - lost);
+export function computeTestPoints(grade: Grade, accuracy: number): number {
+  const gained = GRADE_POINTS[grade];
+  const penalty = Math.round((100 - accuracy) / 100 * MAX_TEST_PENALTY);
+  return gained - penalty;
 }
 
 export const OVERDUE_PENALTY = 20;

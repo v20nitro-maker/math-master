@@ -7,11 +7,17 @@ interface TopBarProps {
   subtitle?: string;
   onBack?: () => void;
   onMenu?: () => void;
+  versionLabel?: string;
 }
 
-export default function TopBar({ title, subtitle, onBack, onMenu }: TopBarProps) {
+export default function TopBar({ title, subtitle, onBack, onMenu, versionLabel }: TopBarProps) {
   return (
-    <div className="flex items-center gap-3 mb-6">
+    <div className="relative flex items-center gap-3 mb-6">
+      {versionLabel && (
+        <span className="absolute -top-2 right-0 text-[10px] font-medium text-slate-400 dark:text-slate-500 tracking-wide">
+          {versionLabel}
+        </span>
+      )}
       {onBack && (
         <button
           onClick={onBack}

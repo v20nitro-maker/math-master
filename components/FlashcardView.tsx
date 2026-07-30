@@ -8,13 +8,13 @@ interface FlashcardViewProps {
   subject: SubjectDef;
   state: FlashcardState;
   paceSeconds: AppSettings['flashcardPaceSeconds'];
-  onReveal: () => void;
+  onFlip: () => void;
   onNext: () => void;
   onPrev: () => void;
   onToggleAutoPlay: () => void;
 }
 
-export default function FlashcardView({ subject, state, paceSeconds, onReveal, onNext, onPrev, onToggleAutoPlay }: FlashcardViewProps) {
+export default function FlashcardView({ subject, state, paceSeconds, onFlip, onNext, onPrev, onToggleAutoPlay }: FlashcardViewProps) {
   const key = state.order[state.index];
   const card = subject.getFlashcard(key);
   const isLast = state.index >= state.order.length - 1;
@@ -40,7 +40,7 @@ export default function FlashcardView({ subject, state, paceSeconds, onReveal, o
 
       <div
         className="min-h-[180px] mb-6 [perspective:1200px] cursor-pointer"
-        onClick={!state.revealed ? onReveal : undefined}
+        onClick={onFlip}
       >
         <div
           className="relative w-full min-h-[180px] transition-transform duration-[600ms] [transition-timing-function:cubic-bezier(0.4,0,0.2,1)] [transform-style:preserve-3d]"
@@ -49,7 +49,7 @@ export default function FlashcardView({ subject, state, paceSeconds, onReveal, o
           <div className="absolute inset-0 flex items-center justify-center rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-600 p-6 [backface-visibility:hidden]">
             <div>
               <div className="text-2xl sm:text-3xl font-extrabold mb-3">{card.prompt}</div>
-              <div className="text-xs text-slate-400">Tap to reveal</div>
+              <div className="text-xs text-slate-400">Tap to flip</div>
             </div>
           </div>
           <div
@@ -58,7 +58,8 @@ export default function FlashcardView({ subject, state, paceSeconds, onReveal, o
           >
             <div>
               <div className="text-lg font-semibold text-slate-400 mb-2">{card.prompt}</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-primary-500">{card.answer}</div>
+              <div className="text-xl sm:text-2xl font-extrabold text-primary-500 mb-2">{card.answer}</div>
+              <div className="text-xs text-slate-400">Tap to flip back</div>
             </div>
           </div>
         </div>
@@ -83,7 +84,7 @@ export default function FlashcardView({ subject, state, paceSeconds, onReveal, o
             {isLast ? 'Last Card' : 'Next Card'}
           </button>
         ) : (
-          <button onClick={onReveal} className="flex-1 bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors active:scale-[0.98]">
+          <button onClick={onFlip} className="flex-1 bg-primary-500 hover:bg-primary-600 text-white font-semibold py-3 rounded-xl transition-colors active:scale-[0.98]">
             Reveal Answer
           </button>
         )}
