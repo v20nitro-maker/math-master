@@ -25,8 +25,9 @@ import { SUBJECTS, getSubject } from '@/lib/subjects';
 import { AddersOp, ADDERS_OP_LABELS, ADDERS_OP_SYMBOLS } from '@/lib/adders';
 import { generateMixedQuestion, MixedPoolEntry } from '@/lib/mixedPractice';
 import { todayStr, isPastScheduledTime, showNotification } from '@/lib/notifications';
+import { FORGETTING_CURVE_NUDGE_INTERVAL_MS } from '@/lib/constants';
 import { computeRank, RANK_TIERS } from '@/lib/gamification';
-import { getGreeting } from '@/lib/greetings';
+import { getGreeting, getAddressedName } from '@/lib/greetings';
 import { Home, Play, FileText, TrendingUp, ChevronRight, Zap, Flame, Pause, PlayCircle, Layers, AlertTriangle } from 'lucide-react';
 
 type Page =
@@ -387,7 +388,7 @@ export default function MathMaster() {
 
   const handleMarkReviewed = useCallback((subjId: string, key: string, label: string) => {
     markReviewed(subjId, key);
-    showToast('Review Complete!', `${label} advanced to the next stage.`);
+    showToast('Recalled!', `${label} advanced to the next stage.`);
   }, [markReviewed, showToast]);
 
   const setAddersOperandCount = useCallback((count: number) => {
@@ -460,20 +461,36 @@ export default function MathMaster() {
         showNotification('Time to practice!', 'Keep your streak going with a few minutes of MathMaster.');
         updateSettings({ lastDailyReminderDate: today });
       }
-      if (settings.recallDigestEnabled && settings.lastRecallDigestDate !== today && isPastScheduledTime(settings.recallDigestTime)) {
+
+      // Forgetting-curve nudge: fires the moment something becomes due, then
+      // keeps resending every hour for as long as anything is still
+      // unrecalled. A web notification can't be pinned so the user can't
+      // truly be stopped from swiping it away — resending on a timer is the
+      // fallback for that, and it stops the moment everything is recalled.
+      if (settings.forgettingCurveNudgeEnabled) {
         if (dueList.length > 0) {
-          const bySubject = new Map<string, number>();
-          dueList.forEach(d => bySubject.set(d.subjectLabel, (bySubject.get(d.subjectLabel) || 0) + 1));
-          const summary = Array.from(bySubject.entries()).map(([label, count]) => `${label} (${count})`).join(', ');
-          showNotification(`${dueList.length} review${dueList.length > 1 ? 's' : ''} due today`, summary);
+          const now = Date.now();
+          const lastAt = settings.lastForgettingCurveNudgeAt ? new Date(settings.lastForgettingCurveNudgeAt).getTime() : 0;
+          if (now - lastAt >= FORGETTING_CURVE_NUDGE_INTERVAL_MS) {
+            const bySubject = new Map<string, number>();
+            dueList.forEach(d => bySubject.set(d.subjectLabel, (bySubject.get(d.subjectLabel) || 0) + 1));
+            const summary = Array.from(bySubject.entries()).map(([label, count]) => `${label} (${count})`).join(', ');
+            showNotification(
+              `${getAddressedName()}, time to recall!`,
+              `${dueList.length} fact${dueList.length > 1 ? 's' : ''} waiting: ${summary}. Mark them recalled in the app or this'll buzz again in an hour.`,
+              { tag: 'forgetting-curve-due', requireInteraction: true }
+            );
+            updateSettings({ lastForgettingCurveNudgeAt: new Date().toISOString() });
+          }
+        } else if (settings.lastForgettingCurveNudgeAt !== null) {
+          updateSettings({ lastForgettingCurveNudgeAt: null });
         }
-        updateSettings({ lastRecallDigestDate: today });
       }
     };
     check();
     const interval = setInterval(check, 60000);
     return () => clearInterval(interval);
-  }, [settings.dailyReminderEnabled, settings.dailyReminderTime, settings.lastDailyReminderDate, settings.recallDigestEnabled, settings.recallDigestTime, settings.lastRecallDigestDate, dueList, updateSettings, applyOverduePenalty]);
+  }, [settings.dailyReminderEnabled, settings.dailyReminderTime, settings.lastDailyReminderDate, settings.forgettingCurveNudgeEnabled, settings.lastForgettingCurveNudgeAt, dueList, updateSettings, applyOverduePenalty]);
 
   if (!mounted) {
     return (
@@ -1487,7 +1504,7 @@ export default function MathMaster() {
                   disabled={t.currentStage >= REVIEW_SCHEDULE.length - 1}
                   className="flex-1 bg-success/10 hover:bg-success/20 text-success text-sm font-semibold py-2.5 rounded-xl transition-colors disabled:opacity-40"
                 >
-                  Mark Reviewed
+                  Mark Recalled
                 </button>
               </div>
             </div>

@@ -13,3 +13,7 @@ export const MIXED_TEST_SUBJECT = 'mixed';
 /** Max points these pseudo-subjects can earn per test — Quick Math Drill is intentionally simple, Comprehensive Review spans everything so it's the hardest. */
 export const ADDERS_MAX_POINTS = 5;
 export const MIXED_MAX_POINTS = 15;
+
+/** How often the forgetting-curve nudge re-fires while items are due/overdue — a web
+ *  notification can't be pinned, so this resend is what stands in for "can't dismiss it". */
+export const FORGETTING_CURVE_NUDGE_INTERVAL_MS = 60 * 60 * 1000;
