@@ -21,9 +21,8 @@ export const defaultSettings: AppSettings = {
   dailyReminderEnabled: false,
   dailyReminderTime: '18:00',
   lastDailyReminderDate: null,
-  recallDigestEnabled: false,
-  recallDigestTime: '19:00',
-  lastRecallDigestDate: null,
+  forgettingCurveNudgeEnabled: false,
+  lastForgettingCurveNudgeAt: null,
 };
 
 export const defaultGamification: GamificationState = {

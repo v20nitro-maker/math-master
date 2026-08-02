@@ -79,9 +79,9 @@ export interface AppSettings {
   dailyReminderEnabled: boolean;
   dailyReminderTime: string;
   lastDailyReminderDate: string | null;
-  recallDigestEnabled: boolean;
-  recallDigestTime: string;
-  lastRecallDigestDate: string | null;
+  /** Nags every hour, for as long as any item is due/overdue, since a web notification can't be pinned so it can't be dismissed until you actually recall the item. */
+  forgettingCurveNudgeEnabled: boolean;
+  lastForgettingCurveNudgeAt: string | null;
 }
 
 export type Grade = 'S' | 'A' | 'B' | 'C' | 'D' | 'E';

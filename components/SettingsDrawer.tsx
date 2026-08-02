@@ -221,19 +221,14 @@ export default function SettingsDrawer({
             )}
             <ToggleRow
               icon={<Bell className="w-5 h-5 text-slate-400" />}
-              label="Recall Digest"
-              description="One batched notification for everything due"
-              checked={settings.recallDigestEnabled}
-              onChange={() => updateSettings({ recallDigestEnabled: !settings.recallDigestEnabled })}
+              label="Forgetting Curve Reminders"
+              description="Nags every hour until everything due is recalled"
+              checked={settings.forgettingCurveNudgeEnabled}
+              onChange={() => updateSettings({ forgettingCurveNudgeEnabled: !settings.forgettingCurveNudgeEnabled })}
             />
-            {settings.recallDigestEnabled && (
-              <input
-                type="time"
-                value={settings.recallDigestTime}
-                onChange={(e) => updateSettings({ recallDigestTime: e.target.value })}
-                className="w-full mt-1 px-3 py-2 rounded-lg border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium"
-              />
-            )}
+            <p className="text-xs text-slate-400 mt-2">
+              Fires the moment a fact becomes due, addressed to you by name. There's no way for a web notification to stay pinned in the tray, so if you swipe it away without recalling, it just comes back every hour — mark items "Recalled" from their detail page to stop it.
+            </p>
             <p className="text-xs text-slate-400 mt-2">
               Notifications fire while MathMaster is open or running in the background — they'll catch up as soon as you next open the app if it was fully closed.
             </p>

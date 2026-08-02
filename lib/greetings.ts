@@ -36,6 +36,12 @@ export interface Greeting {
   subtitle: string;
 }
 
+/** Always-prefixed form used for notifications ("Mr. <random name>"), distinct from
+ *  the dashboard greeting's rare 10%-chance prefix. */
+export function getAddressedName(): string {
+  return `Mr. ${NAMES[Math.floor(Math.random() * NAMES.length)]}`;
+}
+
 export function getGreeting(): Greeting {
   const hour = new Date().getHours();
   const timeOfDay =

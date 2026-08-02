@@ -16,10 +16,25 @@ export function canShowNotifications(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted';
 }
 
-export function showNotification(title: string, body: string): void {
+export interface ShowNotificationOptions {
+  /** Notifications sharing a tag replace each other in the tray instead of stacking. */
+  tag?: string;
+  /** Best-effort request to keep the notification visible until the user interacts with
+   *  it — supported on desktop Chrome/Edge, ignored elsewhere. There is no web API to
+   *  truly prevent a swipe-to-dismiss on mobile/OS notification shades, so callers that
+   *  need real persistence (e.g. the forgetting-curve nudge) should resend on a timer. */
+  requireInteraction?: boolean;
+}
+
+export function showNotification(title: string, body: string, options?: ShowNotificationOptions): void {
   if (!canShowNotifications()) return;
   try {
-    const n = new Notification(title, { body, icon: '/icon-192.png' });
+    const n = new Notification(title, {
+      body,
+      icon: '/icon-192.png',
+      tag: options?.tag,
+      requireInteraction: options?.requireInteraction,
+    });
     n.onclick = () => {
       window.focus();
       n.close();
