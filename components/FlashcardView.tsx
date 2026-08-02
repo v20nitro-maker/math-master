@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { FlashcardState, AppSettings } from '@/types';
 import { SubjectDef } from '@/lib/subjects';
 import { ChevronLeft, ChevronRight, Play, Pause } from 'lucide-react';
@@ -7,6 +8,7 @@ import { ChevronLeft, ChevronRight, Play, Pause } from 'lucide-react';
 interface FlashcardViewProps {
   subject: SubjectDef;
   state: FlashcardState;
+  settings: AppSettings;
   paceSeconds: AppSettings['flashcardPaceSeconds'];
   onFlip: () => void;
   onNext: () => void;
@@ -14,9 +16,12 @@ interface FlashcardViewProps {
   onToggleAutoPlay: () => void;
 }
 
-export default function FlashcardView({ subject, state, paceSeconds, onFlip, onNext, onPrev, onToggleAutoPlay }: FlashcardViewProps) {
+export default function FlashcardView({ subject, state, settings, paceSeconds, onFlip, onNext, onPrev, onToggleAutoPlay }: FlashcardViewProps) {
   const key = state.order[state.index];
-  const card = subject.getFlashcard(key);
+  // Some subjects (e.g. Times Tables) pick a random specific fact per card,
+  // just like a Practice Test question — memoized per card so flipping back
+  // and forth doesn't regenerate a mismatched answer mid-flip.
+  const card = useMemo(() => subject.getFlashcard(key, settings), [subject, key, settings]);
   const isLast = state.index >= state.order.length - 1;
 
   return (
@@ -43,6 +48,7 @@ export default function FlashcardView({ subject, state, paceSeconds, onFlip, onN
         onClick={onFlip}
       >
         <div
+          key={state.index}
           className="relative w-full min-h-[180px] transition-transform duration-[600ms] [transition-timing-function:cubic-bezier(0.4,0,0.2,1)] [transform-style:preserve-3d]"
           style={{ transform: state.revealed ? 'rotateY(-180deg)' : 'rotateY(0deg)' }}
         >

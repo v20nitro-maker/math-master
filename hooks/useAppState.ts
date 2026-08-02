@@ -3,10 +3,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AppState, AppSettings, ItemData, SessionKind, TestRecord } from '@/types';
 import { loadState, saveState, getItem, initializeItem, defaultSettings, defaultGamification } from '@/lib/storage';
-import { REVIEW_SCHEDULE } from '@/lib/constants';
+import { REVIEW_SCHEDULE, ADDERS_TEST_SUBJECT, MIXED_TEST_SUBJECT, ADDERS_MAX_POINTS, MIXED_MAX_POINTS } from '@/lib/constants';
 import { gradeTest, computeTestPoints, OVERDUE_PENALTY } from '@/lib/gamification';
+import { getSubject } from '@/lib/subjects';
 
 const MAX_HISTORY = 50;
+
+function resolveMaxPoints(subjectId: string): number {
+  if (subjectId === ADDERS_TEST_SUBJECT) return ADDERS_MAX_POINTS;
+  if (subjectId === MIXED_TEST_SUBJECT) return MIXED_MAX_POINTS;
+  return getSubject(subjectId).maxPoints;
+}
 
 export function useAppState() {
   const [state, setState] = useState<AppState>({ progress: {}, settings: { ...defaultSettings }, gamification: { ...defaultGamification } });
@@ -78,7 +85,7 @@ export function useAppState() {
         ? Math.round(input.responseTimes.reduce((a, b) => a + b, 0) / input.responseTimes.length)
         : 0;
       const { grade, combined } = gradeTest(accuracy, avgResponseMs);
-      const pointsEarned = computeTestPoints(grade, accuracy);
+      const pointsEarned = computeTestPoints(grade, accuracy, resolveMaxPoints(input.subjectId));
       const record: TestRecord = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         date: new Date().toISOString(),

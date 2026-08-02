@@ -22,11 +22,14 @@ export interface SubjectDef {
   description: string;
   /** Which mode ('quiz' = Practice Test, 'flashcard' = Learning Flashcards) opens by default — every subject supports both. */
   kind: SubjectKind;
+  /** Max points a perfect Practice Test can earn for this category (5-15) — simple memorization sits low, complex formulas sit high. */
+  maxPoints: number;
   hasRangeToggle?: boolean;
   getItems: (settings: AppSettings) => string[];
   itemLabel: (key: string) => string;
   generateQuestion: (itemKeys: string[], settings: AppSettings) => GeneratedQuestion;
-  getFlashcard: (itemKey: string) => FlashcardContent;
+  /** Should mirror generateQuestion's prompt/answer shape for the same item — Learning Flashcards study exactly what a Practice Test would ask. */
+  getFlashcard: (itemKey: string, settings: AppSettings) => FlashcardContent;
 }
 
 function buildFlashcardQuestion(cards: FlashcardContent[], itemKeys: string[]): GeneratedQuestion {
@@ -94,6 +97,7 @@ const tablesSubject: SubjectDef = {
   label: 'Times Tables',
   description: 'Multiplication tables 2-20',
   kind: 'quiz',
+  maxPoints: 5,
   hasRangeToggle: true,
   getItems: settings => Array.from({ length: settings.tableRangeMax - 1 }, (_, i) => String(i + 2)),
   itemLabel: key => key,
@@ -112,10 +116,13 @@ const tablesSubject: SubjectDef = {
       options: buildOptions(String(answer), tablesDistractors(tableNum, multiplier, answer)),
     };
   },
-  getFlashcard: key => {
+  getFlashcard: (key, settings) => {
     const n = Number(key);
-    const rows = Array.from({ length: 12 }, (_, i) => `${n}×${i + 1}=${n * (i + 1)}`).join('   ');
-    return { itemKey: key, prompt: `Table of ${n}`, answer: rows };
+    const fullPool = Array.from({ length: 20 }, (_, i) => i + 1);
+    const pool = fullPool.filter(m => !settings.excludedMultipliers.includes(m));
+    const usablePool = pool.length > 0 ? pool : fullPool;
+    const multiplier = usablePool[Math.floor(Math.random() * usablePool.length)];
+    return { itemKey: key, prompt: `${n} × ${multiplier}`, answer: String(n * multiplier) };
   },
 };
 
@@ -124,6 +131,7 @@ const squaresSubject: SubjectDef = {
   label: 'Squares',
   description: 'n² for 1 to 30',
   kind: 'quiz',
+  maxPoints: 6,
   getItems: () => Array.from({ length: 30 }, (_, i) => String(i + 1)),
   itemLabel: key => key,
   generateQuestion: itemKeys => {
@@ -148,6 +156,7 @@ const cubesSubject: SubjectDef = {
   label: 'Cubes',
   description: 'n³ for 1 to 15',
   kind: 'quiz',
+  maxPoints: 7,
   getItems: () => Array.from({ length: 15 }, (_, i) => String(i + 1)),
   itemLabel: key => key,
   generateQuestion: itemKeys => {
@@ -172,6 +181,7 @@ const sqrootsSubject: SubjectDef = {
   label: 'Square Roots',
   description: '√n for perfect squares 1 to 30',
   kind: 'quiz',
+  maxPoints: 6,
   getItems: () => Array.from({ length: 30 }, (_, i) => String(i + 1)),
   itemLabel: key => String(Number(key) * Number(key)),
   generateQuestion: itemKeys => {
@@ -196,6 +206,7 @@ const cbrootsSubject: SubjectDef = {
   label: 'Cube Roots',
   description: '∛n for perfect cubes 1 to 15',
   kind: 'quiz',
+  maxPoints: 7,
   getItems: () => Array.from({ length: 15 }, (_, i) => String(i + 1)),
   itemLabel: key => String(Number(key) ** 3),
   generateQuestion: itemKeys => {
@@ -215,29 +226,71 @@ const cbrootsSubject: SubjectDef = {
   },
 };
 
-function smallestPrimeFactor(n: number): number {
-  if (n % 2 === 0) return 2;
-  for (let i = 3; i * i <= n; i += 2) {
-    if (n % i === 0) return i;
-  }
-  return n;
+function factorial(n: number): number {
+  let result = 1;
+  for (let i = 2; i <= n; i++) result *= i;
+  return result;
 }
 
-const primesSubject: SubjectDef = {
-  id: 'primes',
-  label: 'Primes & Factors',
-  description: 'Smallest prime factor, 2 to 50',
+const factorialsSubject: SubjectDef = {
+  id: 'factorials',
+  label: 'Factorials',
+  description: 'n! for 1 to 10',
   kind: 'quiz',
-  getItems: () => Array.from({ length: 49 }, (_, i) => String(i + 2)),
+  maxPoints: 8,
+  getItems: () => Array.from({ length: 10 }, (_, i) => String(i + 1)),
   itemLabel: key => key,
   generateQuestion: itemKeys => {
     const n = Number(itemKeys[Math.floor(Math.random() * itemKeys.length)]);
-    const answer = smallestPrimeFactor(n);
-    const primePool = [2, 3, 5, 7, 11, 13, 17, 19, 23];
-    const distractors = shuffle(primePool.filter(p => p !== answer)).slice(0, 3).map(String);
+    const answer = factorial(n);
     return {
       itemKey: String(n),
-      prompt: `Smallest prime factor of ${n}`,
+      prompt: `${n}!`,
+      answer: String(answer),
+      numericAnswer: answer,
+      options: buildOptions(String(answer), numericDistractors(answer)),
+    };
+  },
+  getFlashcard: key => {
+    const n = Number(key);
+    return { itemKey: key, prompt: `${n}!`, answer: String(factorial(n)) };
+  },
+};
+
+const FIRST_50_PRIMES = [
+  2, 3, 5, 7, 11, 13, 17, 19, 23, 29,
+  31, 37, 41, 43, 47, 53, 59, 61, 67, 71,
+  73, 79, 83, 89, 97, 101, 103, 107, 109, 113,
+  127, 131, 137, 139, 149, 151, 157, 163, 167, 173,
+  179, 181, 191, 193, 197, 199, 211, 223, 227, 229,
+];
+
+function ordinal(n: number): string {
+  const rem100 = n % 100;
+  if (rem100 >= 11 && rem100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1: return `${n}st`;
+    case 2: return `${n}nd`;
+    case 3: return `${n}rd`;
+    default: return `${n}th`;
+  }
+}
+
+const firstPrimesSubject: SubjectDef = {
+  id: 'firstprimes',
+  label: 'First 50 Primes',
+  description: 'The first 50 prime numbers, 2 through 229',
+  kind: 'quiz',
+  maxPoints: 8,
+  getItems: () => Array.from({ length: 50 }, (_, i) => String(i + 1)),
+  itemLabel: key => ordinal(Number(key)),
+  generateQuestion: itemKeys => {
+    const n = Number(itemKeys[Math.floor(Math.random() * itemKeys.length)]);
+    const answer = FIRST_50_PRIMES[n - 1];
+    const distractors = shuffle(FIRST_50_PRIMES.filter(p => p !== answer)).slice(0, 3).map(String);
+    return {
+      itemKey: String(n),
+      prompt: `${ordinal(n)} prime number`,
       answer: String(answer),
       numericAnswer: answer,
       options: buildOptions(String(answer), distractors),
@@ -245,8 +298,104 @@ const primesSubject: SubjectDef = {
   },
   getFlashcard: key => {
     const n = Number(key);
-    return { itemKey: key, prompt: `Smallest prime factor of ${n}`, answer: String(smallestPrimeFactor(n)) };
+    return { itemKey: key, prompt: `${ordinal(n)} prime number`, answer: String(FIRST_50_PRIMES[n - 1]) };
   },
+};
+
+const SUPERSCRIPT_DIGITS: Record<string, string> = {
+  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+  '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+};
+
+function toSuperscript(n: number): string {
+  return String(n).split('').map(d => SUPERSCRIPT_DIGITS[d] || d).join('');
+}
+
+function powersSubject(base: 2 | 3, id: string, maxExp: number): SubjectDef {
+  return {
+    id,
+    label: `Powers of ${base}`,
+    description: `${base}⁰ through ${base}${toSuperscript(maxExp)}`,
+    kind: 'quiz',
+    maxPoints: base === 2 ? 6 : 7,
+    getItems: () => Array.from({ length: maxExp + 1 }, (_, i) => String(i)),
+    itemLabel: key => `${base}${toSuperscript(Number(key))}`,
+    generateQuestion: itemKeys => {
+      const n = Number(itemKeys[Math.floor(Math.random() * itemKeys.length)]);
+      const answer = base ** n;
+      return {
+        itemKey: String(n),
+        prompt: `${base}${toSuperscript(n)}`,
+        answer: String(answer),
+        numericAnswer: answer,
+        options: buildOptions(String(answer), numericDistractors(answer)),
+      };
+    },
+    getFlashcard: key => {
+      const n = Number(key);
+      return { itemKey: key, prompt: `${base}${toSuperscript(n)}`, answer: String(base ** n) };
+    },
+  };
+}
+
+const powersOf2Subject = powersSubject(2, 'powersof2', 10);
+const powersOf3Subject = powersSubject(3, 'powersof3', 10);
+
+const CONSTANT_CARDS: FlashcardContent[] = [
+  { itemKey: 'pi', prompt: 'π (pi)', answer: '≈ 3.14159' },
+  { itemKey: 'e', prompt: 'e (Euler\'s number)', answer: '≈ 2.71828' },
+  { itemKey: 'phi', prompt: 'φ (golden ratio)', answer: '≈ 1.61803' },
+  { itemKey: 'sqrt2', prompt: '√2', answer: '≈ 1.41421' },
+  { itemKey: 'sqrt3', prompt: '√3', answer: '≈ 1.73205' },
+  { itemKey: 'sqrt5', prompt: '√5', answer: '≈ 2.23607' },
+  { itemKey: 'ln2', prompt: 'ln 2', answer: '≈ 0.69315' },
+];
+
+const constantsSubject: SubjectDef = {
+  id: 'constants',
+  label: 'Math Constants',
+  description: 'Common constants and their approximate values',
+  kind: 'flashcard',
+  maxPoints: 6,
+  getItems: () => CONSTANT_CARDS.map(c => c.itemKey),
+  itemLabel: key => CONSTANT_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  generateQuestion: itemKeys => buildFlashcardQuestion(CONSTANT_CARDS, itemKeys),
+  getFlashcard: key => CONSTANT_CARDS.find(c => c.itemKey === key)!,
+};
+
+function sqrtApprox(n: number): string {
+  const val = Math.sqrt(n);
+  return Number.isInteger(val) ? String(val) : `≈ ${val.toFixed(5)}`;
+}
+
+const sqrt1to10Subject: SubjectDef = {
+  id: 'sqrt1to10',
+  label: 'Square Roots (1–10)',
+  description: 'Decimal approximations of √1 through √10',
+  kind: 'quiz',
+  maxPoints: 8,
+  getItems: () => Array.from({ length: 10 }, (_, i) => String(i + 1)),
+  itemLabel: key => `√${key}`,
+  generateQuestion: itemKeys => {
+    const n = Number(itemKeys[Math.floor(Math.random() * itemKeys.length)]);
+    const answer = sqrtApprox(n);
+    const distractors = new Set<string>();
+    const base = Math.sqrt(n);
+    while (distractors.size < 3) {
+      const offset = (Math.random() < 0.5 ? -1 : 1) * (0.1 + Math.random() * 0.6);
+      const candidate = Math.round((base + offset) * 100000) / 100000;
+      if (candidate <= 0) continue;
+      const s = Number.isInteger(candidate) ? String(candidate) : `≈ ${candidate.toFixed(5)}`;
+      if (s !== answer) distractors.add(s);
+    }
+    return {
+      itemKey: String(n),
+      prompt: `√${n}`,
+      answer,
+      options: buildOptions(answer, Array.from(distractors)),
+    };
+  },
+  getFlashcard: key => ({ itemKey: key, prompt: `√${key}`, answer: sqrtApprox(Number(key)) }),
 };
 
 const TRIG_ANGLES = [0, 30, 45, 60, 90];
@@ -270,6 +419,7 @@ const trigSubject: SubjectDef = {
   label: 'Trig Ratios',
   description: 'sin, cos, tan of standard angles',
   kind: 'quiz',
+  maxPoints: 9,
   getItems: () => TRIG_ANGLES.flatMap(a => TRIG_FUNCS.map(f => `${f}${a}`)),
   itemLabel: key => {
     const { func, angle } = parseTrigKey(key);
@@ -311,6 +461,7 @@ const identitiesSubject: SubjectDef = {
   label: 'Algebraic Identities',
   description: 'Common formulas to memorize',
   kind: 'flashcard',
+  maxPoints: 12,
   getItems: () => IDENTITY_CARDS.map(c => c.itemKey),
   itemLabel: key => IDENTITY_CARDS.find(c => c.itemKey === key)?.prompt || key,
   generateQuestion: itemKeys => buildFlashcardQuestion(IDENTITY_CARDS, itemKeys),
@@ -337,6 +488,7 @@ const geometrySubject: SubjectDef = {
   label: 'Geometry Formulas',
   description: 'Area, perimeter, and volume formulas',
   kind: 'flashcard',
+  maxPoints: 10,
   getItems: () => GEOMETRY_CARDS.map(c => c.itemKey),
   itemLabel: key => GEOMETRY_CARDS.find(c => c.itemKey === key)?.prompt || key,
   generateQuestion: itemKeys => buildFlashcardQuestion(GEOMETRY_CARDS, itemKeys),
@@ -381,6 +533,7 @@ const logsSubject: SubjectDef = {
   label: 'Logarithms',
   description: 'Common log values and properties',
   kind: 'flashcard',
+  maxPoints: 13,
   getItems: () => LOG_CARDS.map(c => c.itemKey),
   itemLabel: key => LOG_CARDS.find(c => c.itemKey === key)?.prompt || key,
   generateQuestion: itemKeys => buildFlashcardQuestion(LOG_CARDS, itemKeys),
@@ -425,6 +578,7 @@ const derivativesSubject: SubjectDef = {
   label: 'Derivatives',
   description: 'Basic differentiation formulas',
   kind: 'flashcard',
+  maxPoints: 15,
   getItems: () => DERIVATIVE_CARDS.map(c => c.itemKey),
   itemLabel: key => DERIVATIVE_CARDS.find(c => c.itemKey === key)?.prompt || key,
   generateQuestion: itemKeys => buildFlashcardQuestion(DERIVATIVE_CARDS, itemKeys),
@@ -455,6 +609,7 @@ const probabilitySubject: SubjectDef = {
   label: 'Probability & Statistics',
   description: 'Core probability rules and statistics formulas',
   kind: 'flashcard',
+  maxPoints: 13,
   getItems: () => PROBABILITY_CARDS.map(c => c.itemKey),
   itemLabel: key => PROBABILITY_CARDS.find(c => c.itemKey === key)?.prompt || key,
   generateQuestion: itemKeys => buildFlashcardQuestion(PROBABILITY_CARDS, itemKeys),
@@ -483,10 +638,121 @@ const matricesSubject: SubjectDef = {
   label: 'Matrices',
   description: 'Matrix operations, determinants, and properties',
   kind: 'flashcard',
+  maxPoints: 14,
   getItems: () => MATRICES_CARDS.map(c => c.itemKey),
   itemLabel: key => MATRICES_CARDS.find(c => c.itemKey === key)?.prompt || key,
   generateQuestion: itemKeys => buildFlashcardQuestion(MATRICES_CARDS, itemKeys),
   getFlashcard: key => MATRICES_CARDS.find(c => c.itemKey === key)!,
+};
+
+const EXPONENT_CARDS: FlashcardContent[] = [
+  { itemKey: 'product_rule', prompt: 'xᵃ · xᵇ', answer: 'xᵃ⁺ᵇ' },
+  { itemKey: 'quotient_rule', prompt: 'xᵃ ÷ xᵇ', answer: 'xᵃ⁻ᵇ' },
+  { itemKey: 'power_of_power', prompt: '(xᵃ)ᵇ', answer: 'xᵃᵇ' },
+  { itemKey: 'power_of_product', prompt: '(xy)ᵃ', answer: 'xᵃyᵃ' },
+  { itemKey: 'power_of_quotient', prompt: '(x/y)ᵃ', answer: 'xᵃ/yᵃ' },
+  { itemKey: 'zero_exp', prompt: 'x⁰ (x ≠ 0)', answer: '1' },
+  { itemKey: 'negative_exp', prompt: 'x⁻¹', answer: '1/x' },
+  { itemKey: 'negative_exp_gen', prompt: 'x⁻ⁿ', answer: '1/xⁿ' },
+  { itemKey: 'one_exp', prompt: 'x¹', answer: 'x' },
+  { itemKey: 'exp_of_one', prompt: '1ⁿ', answer: '1' },
+  { itemKey: 'fractional_exp', prompt: 'x^(1/n)', answer: 'ⁿ√x' },
+  { itemKey: 'fractional_exp_gen', prompt: 'x^(m/n)', answer: 'ⁿ√(xᵐ)' },
+];
+
+const exponentRulesSubject: SubjectDef = {
+  id: 'exponentrules',
+  label: 'Exponent Rules',
+  description: 'Laws of exponents and powers',
+  kind: 'flashcard',
+  maxPoints: 12,
+  getItems: () => EXPONENT_CARDS.map(c => c.itemKey),
+  itemLabel: key => EXPONENT_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  generateQuestion: itemKeys => buildFlashcardQuestion(EXPONENT_CARDS, itemKeys),
+  getFlashcard: key => EXPONENT_CARDS.find(c => c.itemKey === key)!,
+};
+
+const ORDER_RULE_CARDS: FlashcardContent[] = [
+  { itemKey: 'mnemonic', prompt: 'BODMAS / PEMDAS', answer: 'Brackets → Orders (powers/roots) → Division & Multiplication → Addition & Subtraction' },
+  { itemKey: 'brackets', prompt: 'B / P — Brackets / Parentheses', answer: "Always solve what's inside brackets first, before anything else" },
+  { itemKey: 'orders', prompt: 'O — Orders (powers & roots)', answer: 'Evaluate exponents and roots next, before multiplying or adding' },
+  { itemKey: 'divmul', prompt: 'D / M — Division & Multiplication', answer: 'Equal precedence — work left to right through the expression' },
+  { itemKey: 'addsub', prompt: 'A / S — Addition & Subtraction', answer: 'Equal precedence, done last — work left to right through the expression' },
+];
+
+type OrderRuleKey = 'brackets' | 'orders' | 'divmul' | 'addsub';
+interface OrderExpression { prompt: string; answer: number; mistake: number }
+
+function randInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function fmtNum(n: number): string {
+  return String(Math.round(n * 100) / 100);
+}
+
+/** Each generator produces a small expression, its mathematically correct
+ *  answer, and the value you'd get from the single most common
+ *  precedence mistake for that pattern — used as a deliberate distractor. */
+const ORDER_TEMPLATES_BY_RULE: Record<OrderRuleKey, (() => OrderExpression)[]> = {
+  divmul: [
+    () => { const a = randInt(2, 9), b = randInt(2, 9), c = randInt(2, 9); return { prompt: `${a} + ${b} × ${c}`, answer: a + b * c, mistake: (a + b) * c }; },
+    () => { const a = randInt(3, 9), b = randInt(2, 9), c = randInt(2, 9); return { prompt: `${a} × ${b} − ${c}`, answer: a * b - c, mistake: a * (b - c) }; },
+    () => { const b = randInt(2, 5), k = randInt(2, 6), a = b * k, c = randInt(2, 9); return { prompt: `${a} ÷ ${b} × ${c}`, answer: (a / b) * c, mistake: a / (b * c) }; },
+  ],
+  brackets: [
+    () => { const a = randInt(2, 9), b = randInt(2, 9), c = randInt(2, 9); return { prompt: `(${a} + ${b}) × ${c}`, answer: (a + b) * c, mistake: a + b * c }; },
+    () => { const b = randInt(2, 9), c = randInt(2, 9), a = randInt(b + c + 1, b + c + 10); return { prompt: `${a} − (${b} + ${c})`, answer: a - (b + c), mistake: a - b + c }; },
+  ],
+  orders: [
+    () => { const a = randInt(2, 9), b = randInt(2, 6); return { prompt: `${a} + ${b}²`, answer: a + b * b, mistake: (a + b) * (a + b) }; },
+    () => { const b = randInt(2, 9), a = randInt(4, 9); return { prompt: `${a}² − ${b}`, answer: a * a - b, mistake: (a - b) * (a - b) }; },
+  ],
+  addsub: [
+    () => { const a = randInt(10, 30), b = randInt(2, 9), c = randInt(2, 9); return { prompt: `${a} − ${b} + ${c}`, answer: a - b + c, mistake: a - (b + c) }; },
+  ],
+};
+
+function buildOrderDistractors(correct: number, mistake: number): string[] {
+  const correctStr = fmtNum(correct);
+  const set = new Set<string>();
+  const add = (n: number) => { const s = fmtNum(n); if (s !== correctStr) set.add(s); };
+  add(mistake);
+  add(correct + randInt(1, 6));
+  add(correct - randInt(1, 6));
+  let guard = 0;
+  while (set.size < 3 && guard < 30) {
+    add(correct + (Math.random() < 0.5 ? -1 : 1) * randInt(2, 15));
+    guard++;
+  }
+  return Array.from(set).slice(0, 3);
+}
+
+const orderOfOpsSubject: SubjectDef = {
+  id: 'orderops',
+  label: 'Order of Operations',
+  description: 'BODMAS / PEMDAS — brackets, orders, division/multiplication, addition/subtraction',
+  kind: 'flashcard',
+  maxPoints: 11,
+  getItems: () => ORDER_RULE_CARDS.map(c => c.itemKey),
+  itemLabel: key => ORDER_RULE_CARDS.find(c => c.itemKey === key)?.prompt || key,
+  generateQuestion: itemKeys => {
+    const requested = itemKeys.filter((k): k is OrderRuleKey => k in ORDER_TEMPLATES_BY_RULE);
+    const ruleKeys = requested.length > 0 ? requested : (Object.keys(ORDER_TEMPLATES_BY_RULE) as OrderRuleKey[]);
+    const ruleKey = ruleKeys[Math.floor(Math.random() * ruleKeys.length)];
+    const templates = ORDER_TEMPLATES_BY_RULE[ruleKey];
+    const template = templates[Math.floor(Math.random() * templates.length)];
+    const { prompt, answer, mistake } = template();
+    const answerStr = fmtNum(answer);
+    return {
+      itemKey: ruleKey,
+      prompt,
+      answer: answerStr,
+      numericAnswer: answer,
+      options: buildOptions(answerStr, buildOrderDistractors(answer, mistake)),
+    };
+  },
+  getFlashcard: key => ORDER_RULE_CARDS.find(c => c.itemKey === key) || ORDER_RULE_CARDS[0],
 };
 
 export const SUBJECTS: SubjectDef[] = [
@@ -495,8 +761,15 @@ export const SUBJECTS: SubjectDef[] = [
   cubesSubject,
   sqrootsSubject,
   cbrootsSubject,
-  primesSubject,
+  factorialsSubject,
+  firstPrimesSubject,
+  powersOf2Subject,
+  powersOf3Subject,
+  sqrt1to10Subject,
+  constantsSubject,
   trigSubject,
+  orderOfOpsSubject,
+  exponentRulesSubject,
   identitiesSubject,
   geometrySubject,
   logsSubject,

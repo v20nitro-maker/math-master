@@ -51,11 +51,11 @@ export default function RankPath({ tiers, points, rankInfo }: RankPathProps) {
           return (
             <div key={tier.rank} className="flex items-center gap-5 relative min-h-[64px]">
               <div
-                className="relative w-16 h-16 rounded-full flex items-center justify-center font-black text-xl shrink-0 border-4 z-10"
+                className={`relative w-16 h-16 rounded-full flex items-center justify-center font-black text-xl shrink-0 border-4 z-10 ${!achieved ? 'bg-white dark:bg-slate-800' : ''}`}
                 style={
                   achieved
                     ? { backgroundColor: color, borderColor: color, color: '#fff' }
-                    : { backgroundColor: 'transparent', borderColor: '#cbd5e1', color: '#94a3b8' }
+                    : { borderColor: '#cbd5e1', color: '#94a3b8' }
                 }
               >
                 {isCurrent && (

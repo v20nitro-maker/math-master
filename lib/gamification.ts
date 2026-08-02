@@ -23,19 +23,26 @@ export function gradeTest(accuracy: number, avgResponseMs: number): GradeResult 
   return { grade, accuracyScore: accuracy, speedScore, combined };
 }
 
-/** Points awarded per completed test, capped at 5 regardless of test length. */
-const GRADE_POINTS: Record<Grade, number> = { S: 5, A: 4, B: 3, C: 2, D: 1, E: 0 };
+/** Fraction of a category's maxPoints awarded per grade — a perfect, fast test earns the full max. */
+const GRADE_FRACTION: Record<Grade, number> = { S: 1, A: 0.8, B: 0.6, C: 0.4, D: 0.2, E: 0 };
 
-/** Worst-case penalty for a single test — a completely missed test (0% accuracy) loses 10. */
+/** Worst-case penalty for a single test — a completely missed test (0% accuracy) loses 10, regardless of category. */
 const MAX_TEST_PENALTY = 10;
 
+export const MIN_CATEGORY_POINTS = 5;
+export const MAX_CATEGORY_POINTS = 15;
+
 /**
- * Points are capped per test, not per question: a perfect, fast test earns at
- * most 5. Penalty scales with how wrong the test was — up to 10 at 0%
- * accuracy — so a bad test still nets negative, but never runs away.
+ * Points are capped per test, not per question, and the cap itself varies by
+ * category: a simple memorization drill (maxPoints near 5) tops out low,
+ * while a complex-formula category (maxPoints near 15) can earn more for the
+ * same perfect performance. Penalty stays a flat scale of how wrong the test
+ * was — up to 10 at 0% accuracy — so a bad test nets negative regardless of
+ * category, but never runs away.
  */
-export function computeTestPoints(grade: Grade, accuracy: number): number {
-  const gained = GRADE_POINTS[grade];
+export function computeTestPoints(grade: Grade, accuracy: number, maxPoints: number): number {
+  const cappedMax = Math.min(MAX_CATEGORY_POINTS, Math.max(MIN_CATEGORY_POINTS, maxPoints));
+  const gained = Math.round(cappedMax * GRADE_FRACTION[grade]);
   const penalty = Math.round((100 - accuracy) / 100 * MAX_TEST_PENALTY);
   return gained - penalty;
 }
@@ -48,16 +55,16 @@ export interface RankTier {
 }
 
 /**
- * Deliberately steep: E→D alone takes 500 points, and every rank above that
- * requires a bigger jump than the last (roughly 2.3-2.6x the previous gap).
+ * Deliberately steep: E→D alone takes 1,000 points, and every rank above
+ * that requires a bigger jump than the last.
  */
 export const RANK_TIERS: RankTier[] = [
   { rank: 'E', min: 0 },
-  { rank: 'D', min: 500 },
-  { rank: 'C', min: 1500 },
-  { rank: 'B', min: 4000 },
-  { rank: 'A', min: 10000 },
-  { rank: 'S', min: 25000 },
+  { rank: 'D', min: 1000 },
+  { rank: 'C', min: 2500 },
+  { rank: 'B', min: 5000 },
+  { rank: 'A', min: 15000 },
+  { rank: 'S', min: 30000 },
 ];
 
 export interface RankInfo {
